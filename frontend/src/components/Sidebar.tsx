@@ -1,6 +1,6 @@
 import {
   Bell, Briefcase, FileText, LayoutGrid, LineChart, Network, ScrollText, Search, Settings2,
-  Users, ArrowLeftRight, SlidersHorizontal, UserRound,
+  Users, ArrowLeftRight, SlidersHorizontal, UserRound, LogOut,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Link, NavLink } from "react-router-dom";
@@ -32,9 +32,10 @@ const administration: NavItem[] = [
 
 interface Props {
   user: { name: string; role: string };
+  onSignOut?: () => void;
 }
 
-export function Sidebar({ user }: Props) {
+export function Sidebar({ user, onSignOut }: Props) {
   const renderItem = (item: NavItem) => (
     <NavLink key={item.to} to={item.to} end={item.to === paths.overview} className={({ isActive }) => `nav-item${isActive ? " active" : ""}`}>
       <item.icon size={15} />
@@ -60,6 +61,7 @@ export function Sidebar({ user }: Props) {
           <div className="user-name">{user.name}</div>
           <div className="user-role">{user.role}</div>
         </div>
+        {onSignOut && <button className="user-signout" aria-label="Sign out" title="Sign out" onClick={onSignOut}><LogOut size={14} /></button>}
       </div>
     </aside>
   );

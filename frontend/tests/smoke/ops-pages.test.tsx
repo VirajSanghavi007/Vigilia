@@ -1,16 +1,15 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import App from "../../src/App";
+import { installFakeLedgerApi } from "../fakeLedgerApi";
 
 const pages: [RegExp, string, string[]][] = [
-  [/Transactions/, "Transactions", ["Transaction monitoring", "Selected transaction snapshot", "Recommended next step"]],
-  [/Customers/, "Customers", ["Customer risk directory", "Selected customer", "Portfolio risk distribution", "Recent customer activity"]],
   [/Investigators/, "Investigators", ["Assignment & escalation desk", "Workload by investigation stage", "Recent team activity"]],
   [/Reports/, "Reports", ["Reporting overview", "Regulatory report register", "Selected report", "Scheduled reporting", "Filing performance", "Recent reporting activity"]],
   [/Rules & models/, "Rules & Models", ["Overview", "Model monitoring", "Detection rule library", "Selected rule", "Change control"]],
-  [/Audit log/, "Audit Logs", ["Chronological review", "Evidence panel", "Evidence summary", "Event distribution", "Access review", "Retention & evidence controls"]],
+  [/Audit log/, "Audit Logs", ["Chronological review", "Hash chain", "Access review", "Retention & evidence controls"]],
   [/Transaction analytics/, "Transaction graph explorer", ["Ask the graph", "Graph schema", "Graph view", "Node details"]],
   [/^Investigations$/, "Investigations", ["Ask the graph", "Graph schema", "Graph view", "Node details"]],
   [/Settings/, "Settings", ["General", "Security & access", "Notification defaults", "Audit & retention", "Configuration record", "Detection environment"]],
@@ -18,12 +17,16 @@ const pages: [RegExp, string, string[]][] = [
 ];
 
 describe("operations pages smoke", () => {
+  // Audit log and Profile read /v1/audit and /v1/me*.
+  beforeEach(() => { installFakeLedgerApi(); });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
   it.each(pages)("renders %s without errors", async (nav, title, regions) => {
     const errors = vi.spyOn(console, "error");
     render(<MemoryRouter><App /></MemoryRouter>);
     await userEvent.setup().click(screen.getByRole("link", { name: nav }));
     expect(screen.getByRole("heading", { level: 1, name: new RegExp(`^${title}`) })).toBeInTheDocument();
-    for (const r of regions) expect(screen.getByRole("region", { name: r })).toBeInTheDocument();
+    for (const r of regions) expect(await screen.findByRole("region", { name: r })).toBeInTheDocument();
     expect(errors).not.toHaveBeenCalled();
     errors.mockRestore();
   });

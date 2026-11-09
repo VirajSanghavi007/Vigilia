@@ -1,27 +1,40 @@
-import { ArrowRight, Search, ShieldX } from "lucide-react";
-import { Link } from "react-router-dom";
-import { audit as data, type AuditEvent } from "../data/ops";
-import { pagerTotal } from "../lib/ops";
-import { uniqueValues } from "../lib/queue";
-import { auditPath, paths } from "../routes";
-import { Distribution, Facts, More, MoreFilters, Note } from "./OpsParts";
-import { FilterSelect, QueuePager, StatusPill } from "./QueueParts";
-import { PAGE_SIZE, useTable } from "./useTable";
+// The audit log, from the API (/v1/audit*). Events are written by the
+// backend (sign-ins, sign-outs, revocations, access denials, user creation)
+// into an append-only, hash-chained table; this page only reads them.
+import { useState } from "react";
+import { ArrowRight, Search, ShieldCheck, ShieldX } from "lucide-react";
+import {
+  AUDIT_ACTIONS, AUDIT_RESULTS, actionCode, actionLabel, detailLines, fetchAuditEvents, resultCode, resultLabel,
+  shortHash, verifyAuditChain, type AuditEvent, type AuditQuery, type ChainReport,
+} from "../lib/auditApi";
+import { LedgerApiError, utcParts } from "../lib/ledgerApi";
+import { auditPath } from "../routes";
+import { ApiErrorNote, CursorPager, FilterChip, LEDGER_PAGE_SIZE, NotYet } from "./LedgerParts";
+import { Facts, More, Note } from "./OpsParts";
+import { FilterSelect, StatusPill } from "./QueueParts";
+import { useApi, useCursorPages } from "./useLedger";
 
 const A = "Chronological review";
-const total = data.distribution.reduce((s, d) => s + d.count, 0);
+const ACTION_OPTIONS = AUDIT_ACTIONS.map(actionLabel);
+const RESULT_OPTIONS = AUDIT_RESULTS.map(resultLabel);
+
+const actorOf = (e: AuditEvent) => e.actor_username ?? "Anonymous";
 
 export function AuditPage() {
-  const rows = data.rows;
-  const tbl = useTable<AuditEvent>(rows, {
-    tabs: { all: () => true },
-    filters: { Actor: (x) => x.actor, Action: (x) => x.action, Result: (x) => x.result, Source: (x) => x.source, Role: (x) => x.role },
-    search: (x) => [x.id, x.actor, x.action, x.record, x.recordSub],
-    // Event ids embed the timestamp, so lexical order is chronological.
-    rank: (x) => Number(x.id.slice(4, 19).replace("-", "")),
-  }, "all");
-  const f = tbl.focus;
-  const d = f && data.detail[f.id];
+  const [action, setAction] = useState("All");
+  const [result, setResult] = useState("All");
+  const [actor, setActor] = useState("");
+  const [actorDraft, setActorDraft] = useState("");
+  const [selected, setSelected] = useState<string | null>(null);
+
+  const q: AuditQuery = {
+    action: action === "All" ? undefined : [actionCode(action)],
+    result: result === "All" ? undefined : resultCode(result),
+    actor: actor || undefined,
+  };
+  const pages = useCursorPages(`audit|${action}|${result}|${actor}`, LEDGER_PAGE_SIZE,
+    (cursor, signal) => fetchAuditEvents(q, { limit: LEDGER_PAGE_SIZE, cursor }, signal));
+  const focus = pages.items.find((e) => e.event_id === selected) ?? null;
 
   return (
     <>
@@ -29,109 +42,134 @@ export function AuditPage() {
         <div className="card-head">
           <div>
             <h2>{A}</h2>
-            <p className="card-sub">Review the latest audit events in the order they were recorded, with the most recent event first.</p>
+            <p className="card-sub">Every sign-in, sign-out, session revocation and access denial, most recent first.</p>
           </div>
-          <span className="pill teal">{rows.length} events in review</span>
+          <span className="pill teal"><ShieldCheck size={11} />Append-only</span>
         </div>
         <div className="toolbar">
-          <label className="search grow"><Search size={14} />
-            <input placeholder="Search actor, record ID or action" aria-label="Search audit events" value={tbl.query} onChange={(e) => tbl.setQuery(e.target.value)} />
-          </label>
-          <FilterSelect label="Actor" value={tbl.filters.Actor} options={uniqueValues(rows, (x) => x.actor)} onChange={(v) => tbl.setFilter("Actor", v)} />
-          <FilterSelect label="Action" value={tbl.filters.Action} options={uniqueValues(rows, (x) => x.action)} onChange={(v) => tbl.setFilter("Action", v)} />
-          <FilterSelect label="Result" value={tbl.filters.Result} options={["Success", "Denied"]} onChange={(v) => tbl.setFilter("Result", v)} />
-          <MoreFilters options={{ Source: uniqueValues(rows, (x) => x.source), Role: uniqueValues(rows, (x) => x.role) }} values={tbl.filters} onChange={tbl.setFilter} />
+          <form className="search grow" role="search" onSubmit={(e) => { e.preventDefault(); setActor(actorDraft.trim()); }}>
+            <Search size={14} />
+            <input placeholder="Actor username, then Enter" aria-label="Filter by actor" value={actorDraft}
+              onChange={(e) => { setActorDraft(e.target.value); if (e.target.value === "") setActor(""); }} />
+          </form>
+          <FilterSelect label="Action" value={action} options={ACTION_OPTIONS} onChange={setAction} />
+          <FilterSelect label="Result" value={result} options={RESULT_OPTIONS} onChange={setResult} />
+          {actor && <FilterChip onClear={() => { setActor(""); setActorDraft(""); }}>Actor: {actor}</FilterChip>}
         </div>
+        {pages.load.status === "error" && <ApiErrorNote error={pages.load.error} />}
         <div className="table-scroll">
-          <table>
-            <thead><tr><th aria-sort="descending">Time · UTC</th><th>Actor</th><th>Action</th><th>Record</th><th>Result</th><th>Source</th></tr></thead>
+          <table aria-busy={pages.load.status === "loading"}>
+            <thead><tr><th aria-sort="descending">Time · UTC</th><th>Actor</th><th>Action</th><th>Target</th><th>Result</th><th>Source</th></tr></thead>
             <tbody>
-              {tbl.p.items.map((x) => (
-                <tr key={x.id} className={f?.id === x.id ? "featured clickable" : "clickable"} onClick={() => tbl.select(x.id)}
-                  aria-selected={f?.id === x.id}>
-                  <td><div>{x.time}</div><div className="entity-meta">2026 · UTC</div></td>
-                  <td><div className="entity-name">{x.actor}</div><div className="entity-meta">{x.role}</div></td>
-                  <td><div>{x.action}</div><div className="entity-meta">{x.actionSub}</div></td>
-                  <td><div className="id-cell">{x.record}</div><div className="entity-meta">{x.recordSub}</div></td>
-                  <td><StatusPill status={x.result} /></td>
-                  <td><div>{x.source}</div><div className="entity-meta">{x.ip}</div></td>
-                </tr>
-              ))}
-              {tbl.p.items.length === 0 && <tr><td colSpan={6} className="empty">No events match these filters</td></tr>}
+              {pages.items.map((e) => {
+                const [day, time] = utcParts(e.occurred_at);
+                return (
+                  <tr key={e.event_id} className={focus?.event_id === e.event_id ? "featured clickable" : "clickable"}
+                    onClick={() => setSelected(e.event_id)} aria-selected={focus?.event_id === e.event_id}>
+                    <td><div>{time}</div><div className="entity-meta">{day}</div></td>
+                    <td><div className="entity-name">{actorOf(e)}</div><div className="entity-meta">{e.actor_user_id ? `User ${e.actor_user_id}` : "Not signed in"}</div></td>
+                    <td><div>{actionLabel(e.action)}</div><div className="entity-meta">{e.action}</div></td>
+                    <td><div className="id-cell">{e.target ?? "None"}</div></td>
+                    <td><StatusPill status={resultLabel(e.result)} /></td>
+                    <td><div>{e.ip ?? "Not recorded"}</div><div className="entity-meta">#{e.event_id}</div></td>
+                  </tr>
+                );
+              })}
+              {pages.load.status === "ok" && pages.items.length === 0 && <tr><td colSpan={6} className="empty">No events match these filters</td></tr>}
             </tbody>
           </table>
         </div>
-        <QueuePager p={tbl.p} total={pagerTotal(tbl.visible.length, data.population, tbl.narrowed)} noun="events · Newest first" pageSize={PAGE_SIZE} onPage={tbl.setPage} />
+        <CursorPager start={pages.start} end={pages.end} total={null} noun="events · Newest first" pageSize={LEDGER_PAGE_SIZE}
+          hasPrev={pages.hasPrev} hasNext={pages.hasNext} onPrev={pages.prev} onNext={pages.next} />
       </section>
 
-      {f && (
-        <section className="grid-2">
-          <div className="card" role="region" aria-label="Evidence panel">
-            <div className="card-head">
-              <div><h2>Evidence panel</h2><p className="card-sub">Review the selected event and its immutable evidence in one place.</p></div>
-              <button className="link" onClick={() => void navigator.clipboard?.writeText(f.id)}>Copy ID <ArrowRight size={12} /></button>
-            </div>
-            <h2 className="sub-head">{f.action} <StatusPill status={f.result} /></h2>
-            <p className="narrative">{d?.narrative ?? `${f.actor} · ${f.action} · ${f.record} (${f.recordSub}).`}</p>
-            <Facts cols={4} items={[
-              ["Performed by", f.actor], ["Role", f.role],
-              ["Timestamp · UTC", f.time.replace(/^(\w+ \d+), /, "$1, 2026 · ")], ["Source IP", f.ip],
-            ]} />
-            {f.change ? (
-              <>
-                <h2 className="sub-head">Record changes</h2>
-                <Facts items={[["Field", f.change.field], ["Before", f.change.before], ["After", f.change.after]]} />
-                <p className="narrative">Reason: {f.change.reason}</p>
-              </>
-            ) : f.result === "Denied" ? (
-              <Note tone="warn">Request blocked before any data was returned. Security operations notified.</Note>
-            ) : <p className="card-sub">No field-level changes recorded for this event.</p>}
-            {d && <Facts cols={1} items={[["Request / session", `${d.request} · ${d.session}`]]} />}
-            <Note tone="good">Record integrity verified. This event is append-only and cannot be modified or deleted.</Note>
-            <div className="table-actions">
-              {f.record.startsWith("AML-") && <Link className="btn" to={paths.cases}>View case</Link>}
-              <button className="btn" onClick={() => tbl.setQuery(f.record)}>Related events</button>
-            </div>
-            {d && <Facts items={[["Authentication", d.authentication], ["Authorization", d.authorization], ["Integrity digest · SHA-256", d.digest]]} />}
-          </div>
-          <div className="card" role="region" aria-label="Evidence summary">
-            <div className="card-head"><div><h2>Evidence summary</h2><p className="card-sub">Key facts preserved with the selected event.</p></div>{f && <More to={auditPath(f.id)}>View manifest</More>}</div>
-            <dl className="perf-list">
-              {([
-                ["Event ID", f.id], ["Record ID", f.record], ["Entity", f.recordSub], ["Source", `${f.source} · ${f.ip}`],
-                ...(d ? [["Request", d.request], ["Session", d.session]] : []),
-                ...(f.change ? [["Changed field", f.change.field], ["Before", f.change.before], ["After", f.change.after], ["Reason", f.change.reason]] : []),
-                ...(d ? [["Authentication", d.authentication], ["Authorization", d.authorization], ["Integrity digest · SHA-256", d.digest]] : []),
-              ] as [string, string][]).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
-            </dl>
-          </div>
-        </section>
-      )}
+      {focus && <Evidence e={focus} />}
 
       <section className="grid-3 even">
-        <div className="card" role="region" aria-label="Event distribution">
-          <div className="card-head"><div><h2>Event distribution</h2><p className="card-sub">September 2026 · By action category</p></div><More to={paths.analytics}>View breakdown</More></div>
-          <Distribution parts={data.distribution} total={total} />
-          <p className="card-sub">User and service activity is recorded automatically across every monitored business unit.</p>
-        </div>
-        <div className="card" role="region" aria-label="Access review">
-          <div className="card-head"><div><h2>Access review</h2><p className="card-sub">{data.denied.length} denied actions · No unauthorized modifications</p></div>
-            <button className="link" onClick={() => tbl.setFilter("Result", "Denied")}>Review events <ArrowRight size={12} /></button></div>
-          <ul className="activity">
-            {data.denied.map((x) => (
-              <li key={x.title}><span className="act-icon escalate"><ShieldX size={12} /></span>
-                <div style={{ flex: 1 }}><div className="act-title">{x.title}</div><div className="act-sub">{x.sub}</div></div><span className="act-sub">{x.ago}</span></li>
-            ))}
-          </ul>
-          <p className="card-sub">All events awaiting security review</p>
-        </div>
+        <ChainCard />
+        <Denials onReview={() => { setResult(resultLabel("denied")); setAction("All"); }} />
         <div className="card" role="region" aria-label="Retention & evidence controls">
-          <div className="card-head"><div><h2>Retention &amp; evidence controls</h2><p className="card-sub">Audit policy · Production workspace</p></div></div>
-          <Facts cols={2} items={data.retention} />
-          <Note tone="good">Hash chain verified · No missing events detected</Note>
-          <More to={paths.settings}>View audit retention policy</More>
+          <div className="card-head"><div><h2>Retention &amp; evidence controls</h2><p className="card-sub">Audit policy</p></div></div>
+          <dl className="kv">
+            <div><dt>Retention period</dt><dd><NotYet why="No retention policy is enforced yet: events are kept indefinitely." /></dd></div>
+            <div><dt>Signed exports</dt><dd><NotYet why="Exports are not built yet." /></dd></div>
+          </dl>
+          <Note>Rows cannot be updated or deleted: a database trigger rejects both, and each row carries the hash of the one before it.</Note>
         </div>
       </section>
     </>
+  );
+}
+
+function Evidence({ e }: { e: AuditEvent }) {
+  const details = detailLines(e.details);
+  return (
+    <section className="card" role="region" aria-label="Evidence panel">
+      <div className="card-head">
+        <div><h2>Evidence panel</h2><p className="card-sub">The selected event as stored, with its place in the hash chain.</p></div>
+        <More to={auditPath(e.event_id)}>Open event</More>
+      </div>
+      <h2 className="sub-head">{actionLabel(e.action)} <StatusPill status={resultLabel(e.result)} /></h2>
+      <Facts cols={4} items={[
+        ["Performed by", actorOf(e)], ["Timestamp · UTC", utcParts(e.occurred_at).join(" · ")],
+        ["Source IP", e.ip ?? "Not recorded"], ["Target", e.target ?? "None"],
+      ]} />
+      <Facts cols={1} items={[["Client", e.user_agent ?? "Not recorded"]]} />
+      {details.length > 0 && <Facts cols={1} items={[["Details", details.join(" · ")]]} />}
+      {e.result === "denied" && <Note tone="warn">The request was refused before any data was returned.</Note>}
+      <Facts items={[["Row hash · SHA-256", <code key="r" title={e.row_hash}>{shortHash(e.row_hash)}</code>],
+        ["Previous hash", <code key="p" title={e.prev_hash}>{shortHash(e.prev_hash)}</code>]]} />
+    </section>
+  );
+}
+
+function ChainCard() {
+  const [report, setReport] = useState<ChainReport | null>(null);
+  const [error, setError] = useState<LedgerApiError | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      setReport(await verifyAuditChain());
+    } catch (e) {
+      setReport(null);
+      setError(e instanceof LedgerApiError ? e : new LedgerApiError(0, String(e)));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="card" role="region" aria-label="Hash chain">
+      <div className="card-head"><div><h2>Hash chain</h2><p className="card-sub">Recompute every row hash from event 1</p></div></div>
+      {error && <ApiErrorNote error={error} />}
+      {report && (report.ok
+        ? <Note tone="good">Chain intact · {report.checked.toLocaleString("en-US")} events checked{report.head_hash && <> · head <code title={report.head_hash}>{shortHash(report.head_hash)}</code></>}</Note>
+        : <div role="alert"><Note tone="warn">Chain broken at event {report.first_bad_event_id}: {report.reason}</Note></div>)}
+      {!report && !error && <p className="card-sub">Not checked in this view yet.</p>}
+      <button className="btn" disabled={busy} onClick={() => void run()}>{busy ? "Verifying" : "Verify hash chain"}</button>
+      <p className="card-sub">This catches any edited, inserted or removed row except the newest ones: rows cut off the end leave a shorter, still valid chain.</p>
+    </div>
+  );
+}
+
+function Denials({ onReview }: { onReview: () => void }) {
+  const load = useApi("audit|denials", (signal) => fetchAuditEvents({ result: "denied" }, { limit: 5 }, signal));
+  return (
+    <div className="card" role="region" aria-label="Access review">
+      <div className="card-head"><div><h2>Access review</h2><p className="card-sub">Most recent access denials</p></div>
+        <button className="link" onClick={onReview}>Review events <ArrowRight size={12} /></button></div>
+      {load.status === "error" && <ApiErrorNote error={load.error} />}
+      {load.status === "ok" && (load.data.items.length === 0 ? <p className="card-sub">No access denials recorded.</p> : (
+        <ul className="activity" aria-label="Recent denials">
+          {load.data.items.map((e) => (
+            <li key={e.event_id}><span className="act-icon escalate"><ShieldX size={12} /></span>
+              <div style={{ flex: 1 }}><div className="act-title">{actorOf(e)} · {e.target ?? "unknown resource"}</div>
+                <div className="act-sub">{detailLines(e.details).join(" · ") || "No details"}</div></div>
+              <span className="act-sub">{utcParts(e.occurred_at).join(" ")}</span></li>
+          ))}
+        </ul>
+      ))}
+    </div>
   );
 }

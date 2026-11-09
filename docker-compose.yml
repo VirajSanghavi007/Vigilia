@@ -26,5 +26,30 @@ services:
     depends_on:
       - memgraph
 
+  postgres:
+    # Durable event log and read models (ROADMAP step 4 / 14.0.2). The
+    # credentials are for local development only and match the default
+    # DATABASE_URL in src/vigilia/infra/db/config.py; any shared deployment
+    # sets its own DATABASE_URL. Bound to 127.0.0.1 so the dev password is
+    # never reachable from the network.
+    image: postgres:16
+    # Parallel query/VACUUM workers use /dev/shm; Docker's 64 MB default fails
+    # with "could not resize shared memory segment" on the 8.7M-row ledger.
+    shm_size: 1gb
+    environment:
+      POSTGRES_USER: vigilia
+      POSTGRES_PASSWORD: vigilia
+      POSTGRES_DB: vigilia
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vigilia -d vigilia"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
 volumes:
   memgraph_data:
+  postgres_data:

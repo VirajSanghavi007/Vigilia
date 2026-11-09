@@ -1,160 +1,148 @@
-import { ArrowRight, Briefcase, ClipboardCheck, Download, FileClock, Search, ShieldAlert, Users, UserCheck } from "lucide-react";
-import { customers as data, type Customer } from "../data/ops";
-import { riskBand } from "../lib/format";
-import { paths } from "../routes";
+// Customers, read from the ledger API (/v1/customers). The risk tier shown is
+// the profile tier assigned at onboarding (a ledger field), not a model score;
+// KYC workflow, reviews and owners do not exist in the backend yet and say so.
+import { useState } from "react";
+import { ClipboardCheck, FileClock, ShieldAlert, UserCheck, Users } from "lucide-react";
 import { Link } from "react-router-dom";
-import { pagerTotal, share } from "../lib/ops";
-import { uniqueValues } from "../lib/queue";
-import { ActivityCard, Distribution, Facts, More, MoreFilters, Note } from "./OpsParts";
-import { Assignee, BulkBar, FilterSelect, QueuePager, StatCards, StatusPill, Tabs } from "./QueueParts";
-import { PAGE_SIZE, useTable } from "./useTable";
+import {
+  CUSTOMER_TYPES, RISK_TIERS, codeOf, customerTypeLabel, fetchCustomerSummary, fetchCustomers, formatDate, humanize,
+  percent, utcParts, type CustomerQuery, type CustomerSummary, type CustomerType, type RiskTier,
+} from "../lib/ledgerApi";
+import { paths } from "../routes";
+import { ApiErrorNote, CursorPager, IdSearch, LEDGER_PAGE_SIZE, NotYet, notYetCard } from "./LedgerParts";
+import { Distribution, Facts, Note } from "./OpsParts";
+import { FilterSelect, StatCards, type StatCard } from "./QueueParts";
+import { useApi, useCursorPages, type Load } from "./useLedger";
 
-const bandLabel = { critical: "Critical", high: "High", medium: "Medium", low: "Low" } as const;
 const C = "Customer risk directory";
-const initials = (name: string) => name.split(" ").slice(0, 2).map((w) => w[0]).join("");
+const TIER_COLOR: Record<RiskTier, string> = { high: "var(--critical)", medium: "var(--medium)", low: "var(--good)" };
+const NO_KYC = "KYC workflow is not built yet";
+
+export function toCustomerQuery(f: { tier: string; type: string; q: string }): CustomerQuery {
+  return {
+    riskTier: f.tier === "All" ? undefined : [codeOf(f.tier) as RiskTier],
+    customerType: f.type === "All" ? undefined : [codeOf(f.type) as CustomerType],
+    q: f.q || undefined,
+  };
+}
+
+/** Tier counts in display order (high first), missing tiers as 0. */
+export function tierParts(byTier: Record<string, number>) {
+  return [...RISK_TIERS].reverse().map((t) => ({ label: humanize(t), count: byTier[t] ?? 0, color: TIER_COLOR[t] }));
+}
+
+function summaryCards(s: Load<CustomerSummary>): StatCard[] {
+  const ok = s.status === "ok" ? s.data : null;
+  const pending = s.status === "loading" ? "Loading" : "Unavailable";
+  const high = ok?.by_risk_tier.high ?? 0;
+  const types = ok ? CUSTOMER_TYPES.map((t) => `${(ok.by_type[t] ?? 0).toLocaleString("en-US")} ${customerTypeLabel(t)}`).join(" · ") : "";
+  return [
+    { label: "Customers", value: ok ? ok.count.toLocaleString("en-US") : pending, note: ok ? "In the ledger" : "", noteTone: "accent", sub: types, icon: <Users size={13} />, tone: "teal" },
+    { label: "High-risk tier", value: ok ? high.toLocaleString("en-US") : pending, note: ok ? `${percent(high, ok.count)} of customers` : "", noteTone: "bad", sub: "Profile tier at onboarding", icon: <ShieldAlert size={13} />, tone: "red" },
+    notYetCard("KYC reviews due", NO_KYC, <FileClock size={13} />, "amber"),
+    notYetCard("Pending evidence", NO_KYC, <ClipboardCheck size={13} />, "blue"),
+    notYetCard("KYC completion", NO_KYC, <UserCheck size={13} />, "teal"),
+  ];
+}
 
 export function CustomersPage() {
-  const rows = data.rows;
-  const tbl = useTable<Customer>(rows, {
-    tabs: {
-      all: () => true, high: (x) => x.score >= 75, due: (x) => x.kyc === "Review due" || x.nextWarn,
-      evidence: (x) => x.kyc === "Documents due",
-    },
-    filters: {
-      Risk: (x) => bandLabel[riskBand(x.score)], KYC: (x) => x.kyc,
-      Type: (x) => x.meta.split(" · ").at(-1) ?? "",
-      Owner: (x) => x.owner ?? "Unassigned",
-    },
-    search: (x) => [x.id, x.name, x.owner],
-    rank: (x) => x.score,
-  }, "all");
-  const f = tbl.focus;
-  const total = data.distribution.reduce((s, d) => s + d.count, 0);
+  const [tier, setTier] = useState("All");
+  const [type, setType] = useState("All");
+  const [q, setQ] = useState("");
+  const [focusId, setFocusId] = useState<string | null>(null);
+
+  const query = toCustomerQuery({ tier, type, q });
+  const qKey = JSON.stringify(query);
+  const summary = useApi(qKey, (signal) => fetchCustomerSummary(query, signal));
+  const pages = useCursorPages(qKey, LEDGER_PAGE_SIZE, (cursor, signal) => fetchCustomers(query, { limit: LEDGER_PAGE_SIZE, cursor }, signal));
+  const f = pages.items.find((x) => x.customer_id === focusId) ?? null;
+  const total = summary.status === "ok" ? summary.data.count : null;
+  const narrowed = tier !== "All" || type !== "All" || q !== "";
 
   return (
     <>
-      <StatCards label="Customer metrics" cards={[
-        { label: "Monitored customers", value: "24,816", note: "+126 this month", noteTone: "accent", sub: "Individuals and entities", icon: <Users size={13} />, tone: "teal" },
-        { label: "High-risk customers", value: "486", note: `${share(486, data.population)} of portfolio`, noteTone: "bad", sub: "Enhanced monitoring", icon: <ShieldAlert size={13} />, tone: "red" },
-        { label: "KYC reviews due", value: "64", note: "18 overdue", noteTone: "bad", sub: "September review cycle", icon: <FileClock size={13} />, tone: "amber" },
-        { label: "Pending evidence", value: "23", note: "8 due today", noteTone: "warn", sub: "Source of funds / identity", icon: <ClipboardCheck size={13} />, tone: "blue" },
-        { label: "KYC completion", value: "98.4%", note: "+0.6 pts", noteTone: "good", sub: "vs. previous month", icon: <UserCheck size={13} />, tone: "teal" },
-      ]} />
+      <StatCards label="Customer metrics" cards={summaryCards(summary)} />
 
       <section className="card table-card" aria-label={C}>
         <div className="card-head">
           <div>
-            <h2>{C} <span className="pill teal">24,816 customers</span></h2>
-            <p className="card-sub">Risk-ranked customer records · KYC status and linked activity</p>
+            <h2>{C} {total !== null && <span className="pill teal">{total.toLocaleString("en-US")} customers</span>}</h2>
+            <p className="card-sub">Ledger customers from Postgres · Ranked by profile risk tier · Linked activity from the ledger</p>
           </div>
-          <div className="table-actions"><button className="btn"><Download size={13} />Export</button><Link className="btn primary" to={paths.customerReviews}>Start review</Link></div>
         </div>
-        <Tabs active={tbl.tab} onChange={tbl.setTab} tabs={[
-          { id: "all", label: "All customers", count: data.tabCounts.all },
-          { id: "high", label: "High risk", count: data.tabCounts.high },
-          { id: "due", label: "Review due", count: data.tabCounts.due },
-          { id: "evidence", label: "Pending evidence", count: data.tabCounts.evidence },
-        ]} />
         <div className="toolbar">
-          <label className="search grow"><Search size={14} />
-            <input placeholder="Search customer, entity or ID" aria-label="Search customers" value={tbl.query} onChange={(e) => tbl.setQuery(e.target.value)} />
-          </label>
-          <FilterSelect label="Risk" value={tbl.filters.Risk} options={["Critical", "High", "Medium", "Low"]} onChange={(v) => tbl.setFilter("Risk", v)} />
-          <FilterSelect label="KYC" value={tbl.filters.KYC} options={uniqueValues(rows, (x) => x.kyc)} onChange={(v) => tbl.setFilter("KYC", v)} />
-          <FilterSelect label="Type" value={tbl.filters.Type} options={["Corporate", "Individual", "MSB"]} onChange={(v) => tbl.setFilter("Type", v)} />
-          <MoreFilters options={{ Owner: uniqueValues(rows, (x) => x.owner ?? "Unassigned") }} values={tbl.filters} onChange={tbl.setFilter} />
+          <IdSearch label="Search customers" placeholder="Customer or account ID, then Enter" value={q} onSearch={setQ} />
+          <FilterSelect label="Risk tier" value={tier} options={RISK_TIERS.map(humanize)} onChange={setTier} />
+          <FilterSelect label="Type" value={type} options={CUSTOMER_TYPES.map(customerTypeLabel)} onChange={setType} />
         </div>
-        <BulkBar count={tbl.selected.size} noun="customer" onClear={tbl.clear}>
-          <button className="btn small">Request evidence</button>
-          <button className="btn small">Assign owner</button>
-        </BulkBar>
+        {pages.load.status === "error" && <ApiErrorNote error={pages.load.error} />}
         <div className="table-scroll">
           <table>
             <thead><tr>
-              <th className="check"><input type="checkbox" aria-label="Select page" checked={tbl.allOnPage} onChange={tbl.togglePage} /></th>
-              <th>Customer / entity</th><th aria-sort={tbl.dir === "desc" ? "descending" : "ascending"}><button className="th-sort" onClick={tbl.flipSort}>Risk score {tbl.dir === "desc" ? "↓" : "↑"}</button></th><th>KYC status</th><th>Last review</th><th>Linked activity</th><th>Owner</th>
+              <th>Customer</th><th aria-sort="descending">Risk tier ↓</th><th>KYC status</th><th>Last review</th><th>Linked activity</th><th>Owner</th><th className="right">Action</th>
             </tr></thead>
             <tbody>
-              {tbl.p.items.map((x) => {
-                const on = tbl.selected.has(x.id);
-                const band = riskBand(x.score);
-                return (
-                  <tr key={x.id} className={on ? "featured" : undefined}>
-                    <td className="check"><input type="checkbox" aria-label={`Select ${x.id}`} checked={on} onChange={() => tbl.toggle(x.id)} /></td>
-                    <td><div className="entity-name">{x.name}</div><div className="entity-meta">{x.meta}</div></td>
-                    <td><span className={`score ${band}`}><b>{x.score}</b>{bandLabel[band]}</span></td>
-                    <td><StatusPill status={x.kyc} /></td>
-                    <td><div>{x.lastReview}</div><div className={`entity-meta${x.nextWarn ? " bad" : ""}`}>{x.next}</div></td>
-                    <td>{x.linked}</td>
-                    <td><Assignee name={x.owner} /><div className="entity-meta">{x.ownerRole}</div></td>
-                  </tr>
-                );
-              })}
-              {tbl.p.items.length === 0 && <tr><td colSpan={7} className="empty">No customers match these filters</td></tr>}
+              {pages.items.map((x) => (
+                <tr key={x.customer_id} className={x.customer_id === focusId ? "featured" : undefined}>
+                  <td><div className="entity-name">{x.customer_id}</div><div className="entity-meta">{customerTypeLabel(x.customer_type)} · {humanize(x.business_unit)}</div></td>
+                  <td><span className={`score ${x.risk_tier}`}><b>{humanize(x.risk_tier)}</b></span></td>
+                  <td><NotYet why={NO_KYC} /></td>
+                  <td><NotYet why={NO_KYC} /></td>
+                  <td>
+                    <div>{x.account_count} accounts · {x.tx_count.toLocaleString("en-US")} transactions</div>
+                    <div className="entity-meta">{x.last_tx_ts ? `Last ${utcParts(x.last_tx_ts)[0]}` : "No transactions"}</div>
+                  </td>
+                  <td><NotYet why="Case assignment is not built yet" /></td>
+                  <td className="right"><button className="btn small" onClick={() => setFocusId(x.customer_id)}>View</button></td>
+                </tr>
+              ))}
+              {pages.load.status === "loading" && <tr><td colSpan={7} className="empty">Loading customers</td></tr>}
+              {pages.load.status === "ok" && pages.items.length === 0 && <tr><td colSpan={7} className="empty">No customers match these filters</td></tr>}
             </tbody>
           </table>
         </div>
-        <QueuePager p={tbl.p} total={pagerTotal(tbl.visible.length, data.population, tbl.narrowed)} noun="customers" pageSize={PAGE_SIZE} onPage={tbl.setPage} />
+        <CursorPager start={pages.start} end={pages.end} total={total} noun="customers" pageSize={LEDGER_PAGE_SIZE}
+          hasPrev={pages.hasPrev} hasNext={pages.hasNext} onPrev={pages.prev} onNext={pages.next} />
       </section>
 
       {f && (
         <section className="grid-2">
           <div className="card" role="region" aria-label="Selected customer">
-            <div className="card-head">
-              <h2>Selected customer</h2>
-              <More to={paths.investigations}>Full profile</More>
+            <div className="card-head"><h2>Selected customer <span className="accent">{f.customer_id}</span> <span className={`score ${f.risk_tier}`}><b>{humanize(f.risk_tier)} tier</b></span></h2></div>
+            <Facts cols={3} items={[
+              ["Type", customerTypeLabel(f.customer_type)], ["Business unit", humanize(f.business_unit)],
+              ["Industry", f.industry ? humanize(f.industry) : "None recorded"], ["Income band", humanize(f.income_band)],
+              ["Customer since", formatDate(f.onboard_date)], ["Closed", f.close_date ? formatDate(f.close_date) : "Open"],
+              ["Home branch", String(f.home_branch)], ["Accounts", String(f.account_count)],
+              ["Transactions", f.tx_count.toLocaleString("en-US")],
+            ]} />
+            <div className="table-actions spaced">
+              <Link className="btn primary" to={`${paths.transactions}?customer=${f.customer_id}`}>View transactions</Link>
             </div>
-            <div className="profile-head">
-              <span className="entity-avatar">{initials(f.name)}</span>
-              <div>
-                <h2>{f.name} <span className={`score ${riskBand(f.score)}`}><b>{bandLabel[riskBand(f.score)]} · {f.score}/100</b></span> <StatusPill status={f.kyc} /></h2>
-                <p className="card-sub">{f.id === "C-10842" ? "C-10842 · Corporate · United Arab Emirates" : f.meta}</p>
-              </div>
-            </div>
-            {f.id === "C-10842" ? (
-              <>
-                <p className="narrative">Rapid fund movement across 3 elevated-risk jurisdictions. Activity is 6.4× the customer's 30-day baseline.</p>
-                <Facts cols={4} items={[["Relationship since", "Mar 14, 2022"], ["Business unit", "Corporate banking"], ["Flagged activity", "$482,750 · 12 transfers"], ["Case owner", "Daniel Cho"]]} />
-                <h2 className="sub-head">KYC evidence checklist</h2>
-                <ul className="checklist">
-                  <li><span><strong>Identity & incorporation</strong><span className="card-sub">Verified Sep 12 · Registry matched</span></span><StatusPill status="Verified" /></li>
-                  <li><span><strong>Beneficial ownership</strong><span className="card-sub">2 beneficial owners · 1 controller</span></span><StatusPill status="Verified" /></li>
-                  <li><span><strong>Source of funds</strong><span className="card-sub">Requested Sep 28 · Due Sep 30</span></span><StatusPill status="Pending" /></li>
-                </ul>
-                <Note tone="warn">No direct sanctions match. Adverse media requires enhanced due diligence before review can be completed.</Note>
-              </>
-            ) : (
-              <Facts items={[["Last review", f.lastReview], ["Next", f.next], ["Linked activity", f.linked]]} />
-            )}
-            <div className="table-actions spaced"><button className="btn primary">Request evidence</button><Link className="btn" to={paths.cases}><Briefcase size={13} />View case</Link></div>
           </div>
           <div className="card" role="region" aria-label="Linked records">
             <h2>Linked records</h2>
-            {f.id === "C-10842" ? (
-              <ul className="checklist">
-                <li><span><strong className="accent">AML-4821</strong> · Rapid movement of funds<span className="card-sub">Escalated · Daniel Cho · 6 linked alerts</span></span><span className="pill teal">Open</span></li>
-                <li><span><strong className="accent">ALT-92841</strong> · Velocity anomaly<span className="card-sub">TM-014 · Detected Sep 28, 09:42 UTC</span></span><span className="pill red">96/100</span></li>
-              </ul>
-            ) : <p className="card-sub">{f.linked}</p>}
+            <Note tone="info">Alerts and cases are produced by the detection pipeline, which is not built yet, so no records link to this customer.</Note>
           </div>
         </section>
       )}
 
       <section className="grid-3 even">
         <div className="card" role="region" aria-label="Portfolio risk distribution">
-          <div className="card-head"><div><h2>Portfolio risk distribution</h2><p className="card-sub">{total.toLocaleString("en-US")} monitored customers</p></div><More to={paths.analytics}>Risk analysis</More></div>
-          <Distribution parts={data.distribution} total={total} />
-          <p className="foot-note">Risk scores refreshed daily using transaction behavior, jurisdiction exposure and customer profile.</p>
+          <div className="card-head"><div><h2>Portfolio risk distribution</h2>
+            <p className="card-sub">{total === null ? "Loading" : `${total.toLocaleString("en-US")} ${narrowed ? "matching customers" : "customers"}`}</p></div></div>
+          {summary.status === "ok" && summary.data.count > 0 && <Distribution parts={tierParts(summary.data.by_risk_tier)} total={summary.data.count} />}
+          {summary.status === "error" && <ApiErrorNote error={summary.error} />}
+          <p className="foot-note">Profile risk tiers assigned at onboarding. Model risk scores are not available yet.</p>
         </div>
         <div className="card" role="region" aria-label="Review priorities">
-          <div className="card-head"><div><h2>Review priorities</h2><p className="card-sub">September 2026 · Due diligence workload</p></div><More to={paths.customerReviews}>Review queue</More></div>
-          <div className="workload three">
-            {data.priorities.map((p) => <div key={p.label}><span className="kpi-label">{p.label}</span><span className={`big delta ${p.tone}`}>{p.count}</span><span className="card-sub">reviews</span></div>)}
-          </div>
-          <Note tone="warn">6 high-risk entities are awaiting source-of-funds evidence. Prioritize overdue EDD reviews.</Note>
-          <button className="link spaced-link" onClick={() => { tbl.setTab("due"); }}>Open overdue review queue <ArrowRight size={12} /></button>
+          <h2>Review priorities</h2>
+          <Note tone="info">Review due dates come from the KYC workflow, which is not built yet.</Note>
         </div>
-        <ActivityCard title="Recent customer activity" link="View log" to={paths.audit} items={data.activity} />
+        <div className="card" role="region" aria-label="Recent customer activity">
+          <h2>Recent customer activity</h2>
+          <Note tone="info">The analyst activity log is not built yet.</Note>
+        </div>
       </section>
     </>
   );

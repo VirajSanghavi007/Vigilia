@@ -98,7 +98,7 @@ const statusClass: Record<string, string> = {
   "Pending info": "pending", "Pending approval": "approval",
   Flagged: "escalated", "On hold": "pending", Cleared: "cleared", "EDD required": "escalated", "Documents due": "pending",
   "Review due": "unassigned", Verified: "cleared", Draft: "pending", Approved: "approval", Submitted: "review",
-  Accepted: "cleared", Active: "cleared", Testing: "approval", Success: "cleared", Denied: "escalated", Pending: "pending",
+  Accepted: "cleared", Active: "cleared", Testing: "approval", Success: "cleared", Denied: "escalated", Failed: "escalated", Pending: "pending",
   "Active in production": "cleared", "Shadow testing": "approval",
 };
 

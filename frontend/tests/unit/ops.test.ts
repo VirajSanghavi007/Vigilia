@@ -3,7 +3,6 @@ import { audit, customers, investigators, profile, reports, rules, transactions,
 import { capacityTone, dateKey, filingStep, isDirty, isNarrowed, pagerTotal, share, stepState } from "../../src/lib/ops";
 import { teamOf } from "../../src/components/InvestigatorsPage";
 import { ruleType } from "../../src/components/RulesPage";
-import { txnRank } from "../../src/components/TransactionsPage";
 
 describe("pagerTotal", () => {
   it("shows the population until something narrows the list", () => {
@@ -112,15 +111,6 @@ describe("teamOf", () => {
   it("falls back to Unassigned for unknown or missing names", () => {
     expect(teamOf(null)).toBe("Unassigned");
     expect(teamOf("Z. Nobody")).toBe("Unassigned");
-  });
-});
-
-describe("txnRank", () => {
-  it("orders transactions by date, not by risk score", () => {
-    const [a, b] = transactions.rows;
-    const older = { ...a, date: "Sep 27, 10:00", score: 99 };
-    const newer = { ...b, date: "Sep 28, 08:00", score: 10 };
-    expect(txnRank(newer)).toBeGreaterThan(txnRank(older));
   });
 });
 

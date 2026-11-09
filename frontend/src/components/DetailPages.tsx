@@ -9,7 +9,11 @@ import { getAlertQueue, getCases } from "../data/queue";
 import { filingStep, stepState } from "../lib/ops";
 import { caseFor } from "../lib/queue";
 import { alertsForCase, alertsForRule, eventsFor, findById, reportsForCase } from "../lib/records";
-import { paths, recordPath, rulePath } from "../routes";
+import { actionLabel, detailLines, fetchAuditEvent, isAuditId, resultLabel } from "../lib/auditApi";
+import { utcParts } from "../lib/ledgerApi";
+import { auditPath, paths, recordPath, rulePath } from "../routes";
+import { ApiErrorNote } from "./LedgerParts";
+import { useApi } from "./useLedger";
 import { Header } from "./Header";
 import { Facts, Note } from "./OpsParts";
 import { Assignee, SeverityPill, StatusPill } from "./QueueParts";
@@ -174,6 +178,65 @@ export function ReportDetailPage({ refreshedMinsAgo }: { refreshedMinsAgo: numbe
 
 export function AuditDetailPage({ refreshedMinsAgo }: { refreshedMinsAgo: number }) {
   const { id } = useParams();
+  // Real audit events have numeric IDs. The mock alerts and cases still link
+  // to demo "EVT-..." events, which keep their demo page until those pages
+  // are wired to the API too.
+  if (isAuditId(id)) return <ApiAuditDetail id={id} refreshedMinsAgo={refreshedMinsAgo} />;
+  return <DemoAuditDetail id={id} refreshedMinsAgo={refreshedMinsAgo} />;
+}
+
+function ApiAuditDetail({ id, refreshedMinsAgo }: { id: string; refreshedMinsAgo: number }) {
+  const load = useApi(`audit/${id}`, (signal) => fetchAuditEvent(id, signal));
+  if (load.status === "error" && load.error.status === 404) return <NotFound noun="Audit event" id={id} back={auditBack} refreshedMinsAgo={refreshedMinsAgo} />;
+  if (load.status !== "ok") {
+    return (
+      <DetailShell title={`Audit event ${id}`} subtitle="Audit log" pill={load.status === "error" ? "Unavailable" : "Loading"} back={auditBack} refreshedMinsAgo={refreshedMinsAgo}>
+        {load.status === "error" ? <ApiErrorNote error={load.error} /> : <p className="card-sub" aria-busy="true">Loading event</p>}
+      </DetailShell>
+    );
+  }
+  const { event: e, previous_event_id: prev, check } = load.data;
+  const details = detailLines(e.details);
+  return (
+    <DetailShell title={actionLabel(e.action)} subtitle={`Event ${e.event_id} · ${e.action}`} pill={resultLabel(e.result)}
+      pillTone={e.result === "success" ? "teal" : "red"} back={auditBack} refreshedMinsAgo={refreshedMinsAgo}>
+      <section className="grid-2">
+        <div className="card" role="region" aria-label="Event">
+          <h2>Event <StatusPill status={resultLabel(e.result)} /></h2>
+          <Facts items={[
+            ["Performed by", e.actor_username ?? "Anonymous"], ["Timestamp · UTC", utcParts(e.occurred_at).join(" · ")], ["Target", e.target ?? "None"],
+            ["Source IP", e.ip ?? "Not recorded"], ["Session", e.session_id ?? "None"], ["User ID", e.actor_user_id ?? "None"],
+          ]} />
+          <Facts cols={1} items={[["Client", e.user_agent ?? "Not recorded"]]} />
+          {details.length > 0 ? (
+            <ul className="checklist" aria-label="Event details">
+              {details.map((line) => <li key={line}><span>{line}</span></li>)}
+            </ul>
+          ) : <p className="card-sub">No further details recorded.</p>}
+          {e.result === "denied" && <Note tone="warn">The request was refused before any data was returned.</Note>}
+        </div>
+        <div className="card" role="region" aria-label="Integrity">
+          <h2>Integrity</h2>
+          <dl className="perf-list">
+            <div><dt>Row hash · SHA-256</dt><dd><code>{e.row_hash}</code></dd></div>
+            <div><dt>Previous hash</dt><dd><code>{e.prev_hash}</code></dd></div>
+            <div><dt>Hash matches contents</dt><dd>{check.row_hash_valid ? "Yes" : "No"}</dd></div>
+            <div><dt>Linked to previous event</dt><dd>{check.linked_to_previous ? "Yes" : "No"}</dd></div>
+          </dl>
+          {check.ok
+            ? <Note tone="good">This event matches its hash and links to the event before it.</Note>
+            : <div role="alert"><Note tone="warn">This event fails its integrity check: it was changed after it was written, or the chain around it was.</Note></div>}
+          <div className="table-actions spaced">
+            {prev && <Link className="btn" to={auditPath(prev)}>Previous event <ArrowRight size={12} /></Link>}
+            <Link className="btn" to={paths.audit}>All events</Link>
+          </div>
+        </div>
+      </section>
+    </DetailShell>
+  );
+}
+
+function DemoAuditDetail({ id, refreshedMinsAgo }: { id?: string; refreshedMinsAgo: number }) {
   const e = findById(audit.rows, id);
   if (!e) return <NotFound noun="Audit event" id={id} back={auditBack} refreshedMinsAgo={refreshedMinsAgo} />;
   const d = audit.detail[e.id];
@@ -191,6 +254,7 @@ export function AuditDetailPage({ refreshedMinsAgo }: { refreshedMinsAgo: number
           {e.change && <p className="narrative">Reason: {e.change.reason}</p>}
           {e.result === "Denied" && <Note tone="warn">Request blocked before any data was returned.</Note>}
           <Note tone="good">This event is append-only and cannot be modified or deleted.</Note>
+          <Note>Demo record: this event comes from sample data, not the audit log.</Note>
         </div>
         <div className="card" role="region" aria-label="Evidence manifest">
           <h2>Evidence manifest</h2>

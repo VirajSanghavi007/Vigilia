@@ -1,0 +1,43 @@
+"""Postgres access. The get_* factories are the only way application code
+obtains these stores (same factory pattern as infra/graph)."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+
+from .audit_repo import PostgresAuditLog
+from .auth_repo import PostgresAuthStore
+from .config import database_url
+from .ledger_repo import PostgresLedgerReader
+from .pool import WritePool
+
+__all__ = [
+    "PostgresAuditLog",
+    "PostgresAuthStore",
+    "PostgresLedgerReader",
+    "get_audit_log",
+    "get_auth_store",
+    "get_ledger_reader",
+]
+
+
+@lru_cache
+def get_ledger_reader() -> PostgresLedgerReader:
+    return PostgresLedgerReader(database_url())
+
+
+@lru_cache
+def _write_pool() -> WritePool:
+    # One pool for auth and audit: both write small rows, and a login's
+    # session and audit row already share a connection.
+    return WritePool(database_url())
+
+
+@lru_cache
+def get_auth_store() -> PostgresAuthStore:
+    return PostgresAuthStore(_write_pool())
+
+
+@lru_cache
+def get_audit_log() -> PostgresAuditLog:
+    return PostgresAuditLog(_write_pool())

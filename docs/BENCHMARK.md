@@ -899,6 +899,114 @@ bidirectional *sync* (write-back today is a manual/one-shot operation
 triggered by a caller with a snapshot_id, not a continuous process
 reacting to changes).
 
+## Step 13b: Postgres ledger alone (read path for the dashboard)
+
+Postgres is benchmarked on its own here, before it is connected to
+Memgraph, so its numbers stand apart from the graph's (step 13 policy).
+
+**Setup:** `postgres:16` from `docker-compose.yml` (`shm_size: 1gb`),
+Docker Desktop on this laptop. Dataset: synthetic bank dataset `dev-7`
+(`scripts/generate_bank_data.py`), 10,000 customers, 70,061 accounts,
+8,691,062 transactions in 25 monthly Parquet shards. Schema from Alembic
+migrations `0001_ledger` (append-only `transactions` event log, guarded by
+a trigger against UPDATE/DELETE) and `0002_ledger_rollups`.
+
+**Load** (`python scripts/load_bank_data_postgres.py --data data/synthetic/dev-7`,
+8 workers, one shard per transaction, resumable by shard):
+
+| Version | Time | Throughput |
+|---|---|---|
+| Ledger only | 128 s | about 68k rows/s (CPU shared with another job, so a lower bound) |
+| Ledger + rollups (maintained in the same transaction as each shard) | | 41.6k rows/s |
+
+The drop is row-lock contention on `customer_activity`: every shard upserts
+rows for most customers, so parallel shard transactions queue behind each
+other. Accepted, since loads are batch jobs and reads are what the dashboard
+waits on. After an incremental `--replace` reload, all 8 summary filter
+combinations matched direct aggregates over `transactions`, and
+`customer_activity` had 0 mismatches.
+
+**API read path** (`/v1/transactions`, `/v1/customers` and their summaries,
+keyset pagination, median of repeated calls through FastAPI):
+
+| Query | Before rollups | With rollups |
+|---|---|---|
+| Transaction summary, whole ledger | 4.4 s median, 10.3 s worst | 14 ms |
+| Transaction summary, one month | | 11 ms |
+| Transaction summary, one customer | | 81 ms |
+| Transaction pages (first, next, filters, one month) | 13 to 125 ms | 15 to 41 ms |
+| Account ID search | | 80 ms |
+| One page of 200 transactions | | 22 ms |
+| Customers page 1 | 720 ms (50 rows) | 12 ms |
+| Customer summary | | 17 ms |
+
+Why the summary was slow: it read all 8.7M rows and joined each to
+`accounts` for the corridor. JIT off plus 6 parallel workers still took
+4.0 s, so tuning could not fix it, and it grows with the ledger. The
+Customers page counted each customer's transactions (about 750 random
+reads per customer). Both now read `tx_daily_rollup` (one row per day,
+channel, direction and corridor) and `customer_activity` (counts and last
+timestamp per customer, UNION-deduplicated so an internal transfer between
+two accounts of the same customer counts once).
+
+**Open:** the rollup serves only channel, direction, corridor and whole-UTC-day
+filters. A summary with an amount bound, a customer, an ID search or a
+mid-day bound aggregates the ledger itself (the 81 ms one-customer summary
+above is that path, kept fast by the account indexes; a whole-ledger amount
+filter would be slow again).
+Memgraph is not connected to this ledger yet (the combined write path is
+the next part of step 13b).
+
+## Step 14.0.3: auth and audit trail
+
+**Setup:** the same `postgres:16` container, a scratch database migrated to
+head (`0003_auth_audit`), one user with the `auditor` and `analyst` roles,
+requests through FastAPI's `TestClient` in one process (so no real network
+hop between client and API; the API to Postgres hop is Docker Desktop's
+port forward). Script kept outside the repo; the numbers below are medians
+with p95 where useful.
+
+**Login and session checks:**
+
+| Measurement | Median | p95 |
+|---|---|---|
+| `POST /v1/auth/login`, real user (argon2id, library default cost) | 219 ms | 247 ms |
+| `POST /v1/auth/login`, unknown user | 204 ms | 303 ms |
+| `GET /health` (no auth, baseline) | 8.6 ms | 12.2 ms |
+| `GET /v1/me` (cookie, session lookup, idle touch at most once a minute) | 17.4 ms | 30.9 ms |
+| `principal_for_token` alone (one query) | 3.9 ms | 6.8 ms |
+
+Login is almost all argon2, on purpose. The unknown-user path runs a dummy
+verify against a fixed hash, so its time matches a real user's and response
+time does not reveal which usernames exist. A session check adds about 9 ms
+over the unauthenticated baseline per request.
+
+**Audit append** (advisory lock, read the chain tail, insert, commit; four
+round trips):
+
+| Measurement | Result |
+|---|---|
+| One append, each step timed | lock 2.6 ms, tail read 1.4 ms, trivial round trip 1.3 ms, whole append 8.9 ms |
+| Sequential, fresh table, 3 rounds of 2,000 | 111/s, 111/s, 53/s (9 to 19 ms each) |
+| Sequential, during the login benchmark run | 33/s (about 30 ms each) |
+| 4 threads | 70/s |
+| 8 threads | 54/s |
+| A plain one-row commit, for comparison | 2.6 ms |
+
+The cost is round trips, not the disk: a commit alone is 2.6 ms, and the
+append is four statements through Docker Desktop's forwarded port at 1.3 to
+2.6 ms each. Rounds 0 and 1 gave the same rate, so it does not grow with
+table size; the slower runs (19 ms and 30 ms) are run-to-run noise on this
+laptop. More threads do not help much past 4 because the advisory lock
+serializes appends by design: the hash chain needs one writer at a time.
+This is plenty for auth events (a few per sign-in). If a high-volume writer
+ever audits every action, the next step is folding the lock, tail read and
+insert into one round trip (a single SQL function), not removing the lock.
+
+**Verify:** `GET /v1/audit/verify` over 6,042 events: ok, 0.24 s (reads rows in
+event order in batches inside one REPEATABLE READ snapshot; linear in the
+chain length).
+
 ## Sources (Memgraph official documentation, unless noted)
 
 - [Import best practices](https://memgraph.com/docs/data-migration/best-practices) — batch size guidance (10K–100K elements), pre-import indexing

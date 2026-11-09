@@ -5,7 +5,8 @@ import { MemoryRouter } from "react-router-dom";
 import App from "../../src/App";
 import { alertPath, casePath } from "../../src/routes";
 
-// Real App + real ops mock data: tabs, filters, search, sort, selection,
+// Real App + real ops mock data (Transactions, Customers, Audit log and
+// Profile read the API: see ledger-pages and auth-audit-pages tests): tabs, filters, search, sort, selection,
 // detail panels and the Settings/Profile save bar wired together.
 
 async function open(page: RegExp) {
@@ -18,100 +19,6 @@ const region = (name: string) => screen.getByRole("region", { name });
 const rows = (name: string) => within(region(name)).getAllByRole("row").slice(1);
 const cellText = (name: string, col: number) => rows(name).map((r) => within(r).getAllByRole("cell")[col].textContent);
 const footer = (name: string) => within(region(name)).getByText(/^Showing/).textContent;
-
-describe("transactions", () => {
-  const T = "Transaction monitoring";
-  const S = "Selected transaction snapshot";
-  const ids = () => cellText(T, 1).map((t) => t?.slice(0, 10));
-
-  it("shows Figma tab counts, the population total and newest first", async () => {
-    await open(/Transactions/);
-    for (const t of ["All transactions 1.84M", "Flagged 12,684", "High risk 248", "On hold 36", "Cleared 1.82M"]) {
-      expect(screen.getByRole("tab", { name: t })).toBeInTheDocument();
-    }
-    expect(footer(T)).toBe("Showing 1–8 of 1,840,216 transactions");
-    expect(ids()[0]).toBe("TXN-984218");
-    expect(ids().at(-1)).toBe("TXN-983951");
-    expect(screen.getByRole("columnheader", { name: /Date/ })).toHaveAttribute("aria-sort", "descending");
-  });
-
-  it("narrows by tab, filter and search, and the total follows the matched rows", async () => {
-    const user = await open(/Transactions/);
-    await user.click(screen.getByRole("tab", { name: /^Flagged/ }));
-    expect(ids()).toEqual(["TXN-984218", "TXN-984201", "TXN-984186", "TXN-983984"]);
-    expect(footer(T)).toBe("Showing 1–4 of 4 transactions");
-    await user.selectOptions(screen.getByLabelText("Channel"), "Cash deposit");
-    expect(ids()).toEqual(["TXN-984186"]);
-    await user.click(screen.getByRole("tab", { name: /^All transactions/ }));
-    await user.selectOptions(screen.getByLabelText("Channel"), "All");
-    await user.type(screen.getByLabelText("Search transactions"), "zzz");
-    expect(within(region(T)).getByText("No transactions match these filters")).toBeInTheDocument();
-  });
-
-  it("flips date sort and drives the snapshot from View", async () => {
-    const user = await open(/Transactions/);
-    expect(within(region(S)).getByText(/Linked alert: ALT-92841/)).toHaveAttribute("href", "/alerts");
-    expect(within(region(S)).getByText(/Case: AML-4821/)).toHaveAttribute("href", "/cases");
-    await user.click(screen.getByRole("button", { name: /Date: Newest first/ }));
-    expect(screen.getByRole("columnheader", { name: /Date/ })).toHaveAttribute("aria-sort", "ascending");
-    expect(ids()[0]).toBe("TXN-983951");
-    await user.click(within(rows(T)[0]).getByRole("button", { name: "View" }));
-    expect(within(region(S)).getByText("TXN-983951")).toBeInTheDocument();
-    expect(within(region(S)).queryByText(/Linked alert/)).not.toBeInTheDocument();
-    expect(within(region("Recommended next step")).getByText(/Crescent Exchange LLC/)).toBeInTheDocument();
-    expect(within(region("Recommended next step")).getByRole("link", { name: "View case" })).toHaveAttribute("href", "/cases");
-  });
-
-  it("selects rows into the bulk bar and clears them", async () => {
-    const user = await open(/Transactions/);
-    expect(screen.getByRole("status")).toHaveTextContent("1 transaction selected");
-    await user.click(screen.getByLabelText("Select page"));
-    expect(screen.getByRole("status")).toHaveTextContent("8 transactions selected");
-    await user.click(screen.getByRole("button", { name: "Clear selection" }));
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
-  });
-});
-
-describe("customers", () => {
-  const C = "Customer risk directory";
-  const names = () => cellText(C, 1).map((t) => t?.split("C-")[0]);
-
-  it("filters review-due and evidence tabs and by type", async () => {
-    const user = await open(/Customers/);
-    expect(footer(C)).toBe("Showing 1–8 of 24,816 customers");
-    await user.click(screen.getByRole("tab", { name: /^Review due/ }));
-    expect(names()).toEqual(["Kofi Mensah", "Harborline Imports Ltd", "Westbridge Services Ltd"]);
-    await user.click(screen.getByRole("tab", { name: /^Pending evidence/ }));
-    expect(rows(C)).toHaveLength(2);
-    await user.click(screen.getByRole("tab", { name: /^All customers/ }));
-    await user.selectOptions(screen.getByLabelText("Type"), "MSB");
-    expect(cellText(C, 1)[0]).toContain("Crescent Exchange LLC");
-  });
-
-  it("sorts from the Risk score header and jumps to the overdue review queue", async () => {
-    const user = await open(/Customers/);
-    const head = screen.getByRole("columnheader", { name: /Risk score/ });
-    expect(head).toHaveAttribute("aria-sort", "descending");
-    const first = names()[0];
-    await user.click(within(head).getByRole("button", { name: /Risk score ↓/ }));
-    expect(head).toHaveAttribute("aria-sort", "ascending");
-    expect(names().at(-1)).toBe(first);
-    await user.click(screen.getByRole("button", { name: /Open overdue review queue/ }));
-    expect(screen.getByRole("tab", { name: /^Review due/ })).toHaveAttribute("aria-selected", "true");
-  });
-
-  it("shows the EDD checklist for the first customer and plain facts for others", async () => {
-    const user = await open(/Customers/);
-    const sel = () => region("Selected customer");
-    expect(within(sel()).getByText("KYC evidence checklist")).toBeInTheDocument();
-    expect(within(sel()).getByText("C-10842 · Corporate · United Arab Emirates")).toBeInTheDocument();
-    expect(within(sel()).getByRole("link", { name: "View case" })).toHaveAttribute("href", "/cases");
-    await user.click(screen.getByLabelText("Select C-10842"));
-    await user.click(screen.getByLabelText("Select C-22816"));
-    expect(within(sel()).getByText("Crescent Exchange LLC")).toBeInTheDocument();
-    expect(within(sel()).queryByText("KYC evidence checklist")).not.toBeInTheDocument();
-  });
-});
 
 describe("investigators", () => {
   const D = "Assignment & escalation desk";
@@ -203,55 +110,8 @@ describe("rules & models", () => {
   });
 });
 
-describe("audit log", () => {
-  const A = "Chronological review";
-  const E = "Evidence panel";
-
-  it("lists newest first and opens evidence for the clicked event", async () => {
-    const user = await open(/Audit log/);
-    expect(cellText(A, 0)[0]).toBe("Sep 28, 09:54:122026 · UTC");
-    expect(footer(A)).toBe("Showing 1–8 of 18,642 events · Newest first");
-    expect(within(region(E)).getByText("assigned_investigator")).toBeInTheDocument();
-    expect(within(region(E)).getByText("Sep 28, 2026 · 09:54:12")).toBeInTheDocument();
-    expect(within(region(E)).getByText("req-7f28c9a1 · session-ap-0928-01")).toBeInTheDocument();
-    expect(within(region("Evidence summary")).getByText("EVT-20260928-095412-4821")).toBeInTheDocument();
-    await user.click(rows(A)[7]);
-    expect(within(region(E)).getByText(/Request blocked/)).toBeInTheDocument();
-    expect(within(region(E)).queryByRole("link", { name: "View case" })).not.toBeInTheDocument();
-    expect(within(region("Evidence summary")).queryByText("Changed field")).not.toBeInTheDocument();
-  });
-
-  it("filters denied access events from Access review", async () => {
-    const user = await open(/Audit log/);
-    await user.click(within(region("Access review")).getByRole("button", { name: /Review events/ }));
-    expect(rows(A)).toHaveLength(1);
-    expect(footer(A)).toBe("Showing 1–1 of 1 events · Newest first");
-  });
-
-  it("filters by action", async () => {
-    const user = await open(/Audit log/);
-    await user.selectOptions(screen.getByLabelText("Action"), "CTR submitted");
-    expect(cellText(A, 3).map((t) => t?.slice(0, 13))).toEqual(["CTR-2026-0082"]);
-  });
-
-  it("Related events searches for the selected record", async () => {
-    const user = await open(/Audit log/);
-    await user.click(rows(A)[2]);
-    await user.click(within(region(E)).getByRole("button", { name: "Related events" }));
-    expect(screen.getByLabelText("Search audit events")).toHaveValue("ALT-92841");
-    expect(rows(A)).toHaveLength(1);
-  });
-
-  it("Copy ID writes the selected event id to the clipboard", async () => {
-    const user = await open(/Audit log/);
-    await user.click(within(region(E)).getByRole("button", { name: /Copy ID/ }));
-    expect(await navigator.clipboard.readText()).toBe("EVT-20260928-095412-4821");
-  });
-});
-
 describe("settings and profile", () => {
   const W = "Changes apply across this workspace";
-  const P = "Your preferences, your workspace";
   const saveButtons = (bar: string) => within(region(bar)).getAllByRole("button");
 
   it("keeps the save bar visible, enabling it only while edits differ, and Cancel restores them", async () => {
@@ -285,40 +145,6 @@ describe("settings and profile", () => {
       .toEqual(["#general", "#security", "#notifications", "#audit"]);
   });
 
-  it("saves profile edits and keeps them as the new baseline", async () => {
-    const user = await open(/^Profile$/);
-    const name = screen.getByLabelText("Display name");
-    await user.clear(name);
-    await user.type(name, "Amina K. Patel");
-    expect(within(region(P)).getByText("Unsaved changes")).toBeInTheDocument();
-    expect(within(region("Account")).queryByRole("heading", { name: /Amina K\. Patel/ })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Save profile" }));
-    expect(within(region(P)).getByText("All changes saved")).toBeInTheDocument();
-    expect(within(region("Account")).getByRole("heading", { name: /Amina K\. Patel/ })).toBeInTheDocument();
-    expect(screen.getByLabelText("Work email")).toBeDisabled();
-  });
-
-  it("revokes other sessions but never the current one", async () => {
-    const user = await open(/^Profile$/);
-    const list = () => within(screen.getByRole("list", { name: "Active sessions" })).getAllByRole("listitem");
-    expect(list()).toHaveLength(2);
-    expect(screen.getByText("(2 trusted devices)")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Revoke" }));
-    expect(list()).toHaveLength(1);
-    expect(list()[0]).toHaveTextContent("This session");
-    expect(screen.getByText("(1 trusted device)")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Sign out other sessions" })).toBeDisabled();
-  });
-
-  it("signs out every other session at once", async () => {
-    const user = await open(/^Profile$/);
-    const signOut = screen.getByRole("button", { name: "Sign out other sessions" });
-    expect(signOut).toBeEnabled();
-    await user.click(signOut);
-    expect(within(screen.getByRole("list", { name: "Active sessions" })).getAllByRole("listitem")).toHaveLength(1);
-    expect(screen.queryByRole("button", { name: "Revoke" })).not.toBeInTheDocument();
-    expect(signOut).toBeDisabled();
-  });
 });
 
 describe("workspace loading", () => {
@@ -339,8 +165,8 @@ describe("workspace loading", () => {
 
 describe("header pills", () => {
   it.each([
-    [/Transactions/, "248 high risk"], [/Customers/, "18 overdue reviews"], [/Investigators/, "2 cases awaiting assignment"],
-    [/Reports/, "2 filings due today"], [/Rules & models/, "2 changes pending approval"], [/Audit log/, "3 access events to review"],
+    [/Transactions/, "Live ledger"], [/Customers/, "Live ledger"], [/Investigators/, "2 cases awaiting assignment"],
+    [/Reports/, "2 filings due today"], [/Rules & models/, "2 changes pending approval"], [/Audit log/, "Append-only · hash-chained"],
     [/Settings/, "Workspace configuration"], [/^Profile$/, "Personal account"], [/Transaction analytics/, "Memgraph · Claude"],
   ])("%s shows its Figma pill", async (nav, pill) => {
     await open(nav);
