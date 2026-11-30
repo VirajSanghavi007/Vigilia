@@ -65,6 +65,11 @@ _DIRECTION_SQL = {
 }
 
 
+# The owning side (see domain/ledger): the sender when ours, else the receiver.
+_OWNER_CUSTOMER = "(CASE WHEN s.is_internal THEN s.customer_id ELSE d.customer_id END)"
+_OWNER_COUNTRY = "(CASE WHEN s.is_internal THEN s.country ELSE d.country END)"
+
+
 def transaction_where(
     flt: TransactionFilter,
     customer_accounts: list[int] | None,
@@ -102,6 +107,12 @@ def transaction_where(
     if flt.search_id is not None:
         clauses.append("(t.tx_id = %s OR t.src_account_id = ANY(%s) OR t.dst_account_id = ANY(%s))")
         params += [flt.search_id, search_accounts or [], search_accounts or []]
+    if flt.customer_type is not None:
+        clauses.append(f"{_OWNER_CUSTOMER} IN (SELECT customer_id FROM customers WHERE customer_type = %s)")
+        params.append(flt.customer_type)
+    if flt.country is not None:
+        clauses.append(f"{_OWNER_COUNTRY} = %s")
+        params.append(flt.country)
     return clauses, params
 
 
@@ -127,6 +138,8 @@ def rollup_eligible(flt: TransactionFilter) -> bool:
         and flt.max_amount_cents is None
         and flt.customer_id is None
         and flt.search_id is None
+        and flt.customer_type is None
+        and flt.country is None
         and (flt.start is None or _utc_midnight(flt.start))
         and (flt.end is None or _utc_midnight(flt.end))
     )
@@ -335,6 +348,9 @@ class PostgresLedgerReader:
                 "(c.customer_id = %s OR c.customer_id = (SELECT customer_id FROM accounts WHERE account_id = %s))"
             )
             params += [flt.search_id, flt.search_id]
+        if flt.country is not None:
+            clauses.append("EXISTS (SELECT 1 FROM accounts a WHERE a.customer_id = c.customer_id AND a.country = %s)")
+            params.append(flt.country)
         return clauses, params
 
     def list_customers(self, flt: CustomerFilter, limit: int, cursor: str | None = None) -> Page[CustomerRow]:
