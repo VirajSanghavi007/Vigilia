@@ -199,3 +199,41 @@ def test_reader_errors_map_to_status(client, reader, path, error, status):
     reader.error = error
     r = client.get(path)
     assert (r.status_code, r.json()) == (status, {"detail": str(error)})
+
+
+class TestScopeParams:
+    """unit/country carry the dashboard scope onto the ledger pages."""
+
+    def test_transactions_scope(self, client, reader):
+        assert (
+            client.get("/v1/transactions", params={"unit": " corporate ", "country": "us"}).status_code == 200
+        )
+        assert reader.calls[0][1] == TransactionFilter(customer_type="corporate", country="US")
+
+    def test_blank_scope_means_all(self, client, reader):
+        assert client.get("/v1/transactions/summary", params={"unit": " ", "country": ""}).status_code == 200
+        assert reader.calls[0][1] == TransactionFilter()
+
+    def test_customers_unit_narrows_types(self, client, reader):
+        r = client.get("/v1/customers", params=[("unit", "msb"), ("customer_type", "msb"),
+                                                ("customer_type", "corporate"), ("country", "mx")])  # fmt: skip
+        assert r.status_code == 200
+        assert reader.calls[0][1] == CustomerFilter(customer_types=("msb",), country="MX")
+
+    def test_customers_unit_alone(self, client, reader):
+        assert client.get("/v1/customers/summary", params={"unit": "individual"}).status_code == 200
+        assert reader.calls[0][1] == CustomerFilter(customer_types=("individual",))
+
+    @pytest.mark.parametrize(
+        ("path", "params", "detail"),
+        [
+            ("/v1/customers", [("unit", "msb"), ("customer_type", "corporate")], "do not overlap"),
+            ("/v1/customers", [("country", "U1")], "two-letter"),
+            ("/v1/transactions", [("unit", "bank")], "Unknown customer type"),
+            ("/v1/transactions/summary", [("country", "1X")], "two-letter"),
+        ],
+    )
+    def test_bad_scope_is_400(self, client, reader, path, params, detail):
+        r = client.get(path, params=params)
+        assert r.status_code == 400 and detail in r.json()["detail"]
+        assert reader.calls == []

@@ -470,3 +470,28 @@ class TestCustomers:
         assert s.by_risk_tier == {"high": 5, "low": 10}
         assert s.by_type == {"individual": 13, "corporate": 2}
         assert conn.executed[0][1] == [["high", "low"]]
+
+
+class TestScopeFilters:
+    def test_unit_and_country_clauses(self):
+        clauses, params = transaction_where(
+            TransactionFilter(customer_type="corporate", country="US"), None, None
+        )
+        assert clauses == [
+            "(CASE WHEN s.is_internal THEN s.customer_id ELSE d.customer_id END)"
+            " IN (SELECT customer_id FROM customers WHERE customer_type = %s)",
+            "(CASE WHEN s.is_internal THEN s.country ELSE d.country END) = %s",
+        ]
+        assert params == ["corporate", "US"]
+
+    @pytest.mark.parametrize("flt", [TransactionFilter(customer_type="msb"), TransactionFilter(country="US")])
+    def test_scope_skips_the_rollup(self, flt):
+        # the rollup has no customer type or owner country column
+        assert not ledger_repo.rollup_eligible(flt)
+
+    def test_customer_country_clause(self):
+        clauses, params = ledger_repo.PostgresLedgerReader._customer_where(CustomerFilter(country="US"))
+        assert clauses == [
+            "EXISTS (SELECT 1 FROM accounts a WHERE a.customer_id = c.customer_id AND a.country = %s)"
+        ]
+        assert params == ["US"]
