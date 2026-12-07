@@ -33,6 +33,7 @@ from .world import (
     SLOT_RESERVE,
     SLOT_SAVINGS,
     STREAM_CUSTOMER,
+    STREAM_LOOKALIKE,
     STREAM_SHARD,
     World,
     pool_country,
@@ -347,7 +348,10 @@ def simulate_individual(ctx: ShardContext, i: int, buf: TxBuffer, seed: int) -> 
             buf.add(d[~is_int], chk, ids.make_ids(key, ids.NS_EXT_PERSON, ext), amt[~is_int], CH["p2p"])
             buf.note_external(ids.NS_EXT_PERSON, np.unique(ext))
     if len(contacts_ext):
-        d = poisson_days(rng, ctx.w_any * act, 1.2 * np.exp(0.6 * rng.standard_normal()))
+        # Incoming P2P from outside contacts: ~2.5 / month (generator 1.1, was
+        # 1.2; assumption: money comes back about as often as it goes out,
+        # repayments and shared bills, and the outgoing rate above is ~2).
+        d = poisson_days(rng, ctx.w_any * act, 2.5 * np.exp(0.6 * rng.standard_normal()))
         ext = rng.choice(contacts_ext, size=len(d))
         amt = apply_rounding(rng, lognormal_cents(rng, 70, 1.0, len(d)), "p2p")
         buf.add(d, ids.make_ids(key, ids.NS_EXT_PERSON, ext), chk, amt, CH["p2p"])
@@ -456,6 +460,376 @@ def simulate_individual(ctx: ShardContext, i: int, buf: TxBuffer, seed: int) -> 
         amt = apply_rounding(rng, lognormal_cents(rng, 320, 0.6, len(d)), "p2p")
         buf.add(d, chk, ids.make_ids(key, ids.NS_EXT_PERSON, to), amt, CH["wire_international"])
         buf.note_external(ids.NS_EXT_PERSON, recips, country)
+
+    _individual_lookalikes(ctx, i, buf, seed, hi, act, chk)
+    _individual_everyday(ctx, i, buf, seed, act, chk)
+
+
+# ---- licit look-alikes (generator 1.1) ---------------------------------------------------
+#
+# The leakage gate showed laundering rows stood out less by amount than by
+# who and how: bursts of payments from many outside people into one personal
+# account, money paid on within a day or two, person-to-person and
+# company-to-person ACH / wire hops between the bank's own customers, inbound
+# wires, and $3k-$10k cash deposits by individuals were all rare in licit
+# traffic. Honest customers produce every one of these shapes, and a detector
+# keyed on them alone drowns in false positives in a real bank. These
+# behaviours add the honest versions. They draw from their own random stream
+# (STREAM_LOOKALIKE) so the older behaviours above keep their draws. Rates are
+# assumptions; each block names the real activity it stands for.
+
+# Where paid-on money goes, as probabilities over: landlord, domestic outside
+# business, outside person, fellow individual customer, fellow corporate
+# customer, foreign business.
+PAY_ON_COLLECT = (0.35, 0.25, 0.20, 0.20, 0.0, 0.0)
+PAY_ON_WIRE = (0.10, 0.45, 0.10, 0.10, 0.15, 0.10)
+PAY_ON_INTERMEDIARY = (0.05, 0.25, 0.05, 0.30, 0.25, 0.10)
+P2P_LIMIT_CENTS = 2_500 * 100  # same single-payment limit the typologies use (typologies.P2P_MAX_CENTS)
+
+
+def _forward_days(cal: Calendar, rng: np.random.Generator, days: np.ndarray, hi: int,
+                  max_lag: int = 3) -> tuple[np.ndarray, np.ndarray]:
+    """A business day 0..max_lag days after each of `days`, and a mask of the
+    ones still before `hi` (the account's close)."""
+    out = cal.roll_to_business(np.asarray(days, dtype=np.int64) + rng.integers(0, max_lag + 1, len(days)))
+    return out, out < hi
+
+
+def _p2p_or_ach(cents: np.ndarray) -> np.ndarray:
+    return np.where(cents <= P2P_LIMIT_CENTS, CH["p2p"], CH["ach"]).astype(np.int8)
+
+
+def pay_on(ctx: ShardContext, rng: np.random.Generator, buf: TxBuffer, i: int, src: int,
+           days: np.ndarray, totals: np.ndarray, hi: int, kind_p) -> int:
+    """Pay each of `totals` (cents) out of account `src` within 0-3 business
+    days of the matching day, split into 1-4 payments to the destinations in
+    `kind_p`. Returns the number of payments written."""
+    world, key = ctx.world, ctx.world.key
+    days = np.asarray(days, dtype=np.int64)
+    totals = np.asarray(totals, dtype=np.int64)
+    if not len(days):
+        return 0
+    rep = np.repeat(np.arange(len(days)), rng.integers(1, 5, len(days)))
+    w = rng.gamma(2.0, size=len(rep))  # normalised gamma(2) = Dirichlet(2) shares
+    share = w / np.bincount(rep, weights=w)[rep]
+    cents = apply_rounding(rng, np.maximum(np.round(totals[rep] * share).astype(np.int64), 100), "transfer")
+    d, ok = _forward_days(world.cal, rng, days[rep], hi)
+    kind = rng.choice(6, size=len(rep), p=np.asarray(kind_p, dtype=float) / sum(kind_p))
+    dst = np.zeros(len(rep), dtype=np.int64)
+    ch = np.full(len(rep), CH["ach"], dtype=np.int8)
+    big = cents > 1_000_000
+    for k in range(6):
+        m = np.flatnonzero(kind == k)
+        if not len(m):
+            continue
+        if k == 0:
+            j = rng.integers(0, world.pools.landlords, len(m))
+            dst[m] = ids.make_ids(key, ids.NS_LANDLORD, j)
+            buf.note_external(ids.NS_LANDLORD, np.unique(j))
+        elif k in (1, 5):
+            pool = ctx.biz_domestic if k == 1 else ctx.biz_foreign
+            if not len(pool):
+                ok[m] = False
+                continue
+            j = rng.choice(pool, len(m))
+            dst[m] = ids.make_ids(key, ids.NS_EXT_BUSINESS, j)
+            buf.note_external(ids.NS_EXT_BUSINESS, np.unique(j))
+            ch[m] = CH["wire_international"] if k == 5 else np.where(
+                big[m] & (rng.random(len(m)) < 0.5), CH["wire_domestic"], CH["ach"])
+        elif k == 2:
+            j = rng.integers(0, world.pools.persons, len(m))
+            dst[m] = ids.make_ids(key, ids.NS_EXT_PERSON, j)
+            buf.note_external(ids.NS_EXT_PERSON, np.unique(j))
+            ch[m] = _p2p_or_ach(cents[m])
+        else:
+            corp = k == 4
+            pool = ctx.corp_idx if corp else ctx.ind_idx
+            if not len(pool):
+                ok[m] = False
+                continue
+            other = rng.choice(pool, len(m), p=ctx.corp_p if corp else None)
+            ok[m] &= (other != i) & _internal_alive(world, other, d[m])
+            dst[m] = world.account_id(other, SLOT_OPERATING if corp else SLOT_CHECKING)
+            u = rng.random(len(m))
+            ch[m] = np.where(big[m] & (u < 0.4), CH["wire_domestic"],
+                             np.where(~corp & (u > 0.5), _p2p_or_ach(cents[m]), CH["ach"]))
+    buf.add(d[ok], src, dst[ok], cents[ok], ch[ok])
+    return int(ok.sum())
+
+
+def _individual_lookalikes(ctx: ShardContext, i: int, buf: TxBuffer, seed: int, hi: int,
+                           act: np.ndarray, chk: int) -> None:
+    world, key = ctx.world, ctx.world.key
+    rng = ids.rng_for(seed, STREAM_LOOKALIKE, i)
+    branch = int(world.home_branch[i])
+
+    # (a) Collect and pay on: a lease holder collecting roommates' rent shares,
+    # a trip or event organiser, family pooling money for a relative. 3-12
+    # people pay in over about a week, the total leaves within days. 5% of
+    # individuals, 12% of accounts opened inside the window (assumption:
+    # people who just moved or started studying set up shared households).
+    # Honest version of fan_in_out collection.
+    if rng.random() < (0.12 if world.onboard_day[i] > 0 else 0.05):
+        for d0 in poisson_days(rng, ctx.w_any * act, rng.uniform(0.5, 1.5)):
+            n = int(rng.integers(3, 13))
+            d = np.minimum(d0 + rng.integers(0, 8, n), hi - 1)
+            cents = apply_rounding(rng, lognormal_cents(rng, 200, 0.8, n), "p2p")
+            who = rng.integers(0, world.pools.persons, n)
+            src = ids.make_ids(key, ids.NS_EXT_PERSON, who)
+            other = rng.choice(ctx.ind_idx, n) if len(ctx.ind_idx) else np.full(n, i)
+            use = (rng.random(n) < 0.25) & (other != i) & _internal_alive(world, other, d)
+            src = np.where(use, world.account_id(other, SLOT_CHECKING), src)
+            buf.note_external(ids.NS_EXT_PERSON, np.unique(who[~use]))
+            buf.add(d, src, chk, cents, np.where(rng.random(n) < 0.6, CH["p2p"], CH["ach"]))
+            pay_on(ctx, rng, buf, i, chk, [int(d.max())], [int(cents.sum() * rng.uniform(0.85, 1.0))], hi,
+                   PAY_ON_COLLECT)
+
+    # (b) Larger transfers to fellow customers: family loans and gifts, a car
+    # bought from a private seller, paying a local contractor who banks here.
+    # 25% of individuals, ~2 over two years, median $2.5k (assumption).
+    # Honest version of person-to-person and person-to-company layering hops.
+    if rng.random() < 0.25:
+        d = poisson_days(rng, ctx.w_business * act, 0.08)
+        pay_on(ctx, rng, buf, i, chk, d, lognormal_cents(rng, 2500, 0.9, len(d)), hi,
+               (0.0, 0.0, 0.0, 0.7, 0.3, 0.0))
+
+    # (c) Inbound wires: house-sale proceeds, inheritance, a settlement, a
+    # relative's help, often paid on within days (deposit on a home, a
+    # contractor). 15% of individuals, median $4k (assumption). Remitters also
+    # get money back from family abroad (40% of them, assumption). Honest
+    # version of the wire that starts a layering chain.
+    if rng.random() < 0.15:
+        d = poisson_days(rng, ctx.w_business * act, 0.06)
+        n = len(d)
+        if n:
+            from_biz = (rng.random(n) < 0.5) & bool(len(ctx.biz_domestic))
+            biz = rng.choice(ctx.biz_domestic, n) if len(ctx.biz_domestic) else np.zeros(n, np.int64)
+            per = rng.integers(0, world.pools.persons, n)
+            src = np.where(from_biz, ids.make_ids(key, ids.NS_EXT_BUSINESS, biz),
+                           ids.make_ids(key, ids.NS_EXT_PERSON, per))
+            buf.note_external(ids.NS_EXT_BUSINESS, np.unique(biz[from_biz]))
+            buf.note_external(ids.NS_EXT_PERSON, np.unique(per[~from_biz]))
+            cents = apply_rounding(rng, lognormal_cents(rng, 4000, 1.0, n), "invoice")
+            buf.add(d, src, chk, cents, CH["wire_domestic"])
+            fwd = rng.random(n) < 0.4
+            pay_on(ctx, rng, buf, i, chk, d[fwd], cents[fwd] * rng.uniform(0.5, 0.95, int(fwd.sum())), hi,
+                   PAY_ON_WIRE)
+    if world.remitter[i] and rng.random() < 0.4:
+        d = poisson_days(rng, ctx.w_business * act, 0.2)
+        sender = world.pools.persons + i * 4 + 3  # slot 3 of this remitter's family block
+        buf.add(d, ids.make_ids(key, ids.NS_EXT_PERSON, sender), chk,
+                apply_rounding(rng, lognormal_cents(rng, 900, 0.8, len(d)), "p2p"), CH["wire_international"])
+        if len(d):
+            buf.note_external(ids.NS_EXT_PERSON, sender, str(world.remit_country[i]))
+
+    # (d) Occasional large cash deposits: a private car sale paid in cash,
+    # cash kept at home, cash-paid side work. 4% of individuals, ~2 over two
+    # years, median $4.5k, not capped, so some cross the $10k CTR line
+    # (assumption). Honest version of structuring placements.
+    if rng.random() < 0.04:
+        d = poisson_days(rng, ctx.w_cash_dep * act, 0.08)
+        br = np.where(rng.random(len(d)) < 0.85, branch, rng.integers(0, world.pools.branches, size=len(d)))
+        buf.add(d, world.cash_id(br), chk, apply_rounding(rng, lognormal_cents(rng, 4500, 0.6, len(d)), "cash"),
+                CH["cash_deposit"])
+
+
+def _corporate_lookalikes(ctx: ShardContext, i: int, buf: TxBuffer, seed: int, hi: int,
+                          act: np.ndarray, op: int, rev: np.ndarray, cash_intensive: bool) -> None:
+    """Intermediaries: property managers collecting rent for owners, staffing
+    agencies paying contractors from client payments, escrow and title
+    agents, travel agents, small payment and bill-pay agents. Money comes in
+    from many people and firms and most of it leaves within days. About 10%
+    of corporates, more among cash-intensive and high-risk-rated firms, the
+    same tilt the front-company pick has (assumption: KYC rates such firms
+    higher because their flows look like this). Honest version of front
+    companies in pass_through and layering."""
+    world, key = ctx.world, ctx.world.key
+    rng = ids.rng_for(seed, STREAM_LOOKALIKE, i)
+    p = 0.10 * (1.0 + float(cash_intensive) + 0.5 * float(world.risk_tier[i] == 2))
+    if rng.random() >= p:
+        return
+    rate = float(rng.uniform(4, 15))
+    d = poisson_days(rng, ctx.w_business * act, rate)
+    n = len(d)
+    if not n:
+        return
+    cents = apply_rounding(rng, lognormal_cents(rng, rev[d] * 0.3 / rate, 0.8, n), "invoice")
+    u = rng.random(n)
+    per = rng.integers(0, world.pools.persons, n)
+    biz = rng.choice(ctx.biz_domestic, n) if len(ctx.biz_domestic) else np.zeros(n, np.int64)
+    from_person = u < 0.4
+    from_biz = (u >= 0.4) & (u < 0.8) & bool(len(ctx.biz_domestic))
+    other = rng.choice(ctx.ind_idx, n) if len(ctx.ind_idx) else np.zeros(n, np.int64)
+    internal = ~from_person & ~from_biz & bool(len(ctx.ind_idx)) & _internal_alive(world, other, d)
+    from_person |= ~from_biz & ~internal
+    src = np.where(from_person, ids.make_ids(key, ids.NS_EXT_PERSON, per),
+                   np.where(from_biz, ids.make_ids(key, ids.NS_EXT_BUSINESS, biz),
+                            world.account_id(other, SLOT_CHECKING)))
+    buf.note_external(ids.NS_EXT_PERSON, np.unique(per[from_person]))
+    buf.note_external(ids.NS_EXT_BUSINESS, np.unique(biz[from_biz]))
+    ch = np.where(from_biz, np.where((cents > 2_500_000) & (rng.random(n) < 0.5), CH["wire_domestic"], CH["ach"]),
+                  np.where(rng.random(n) < 0.5, _p2p_or_ach(cents), CH["ach"]))
+    buf.add(d, src, op, cents, ch)
+    fwd = rng.random(n) < 0.6
+    pay_on(ctx, rng, buf, i, op, d[fwd], cents[fwd] * rng.uniform(0.7, 0.95, int(fwd.sum())), hi,
+           PAY_ON_INTERMEDIARY)
+
+
+# ---- everyday counterparty flows (generator 1.1) ---------------------------------------
+#
+# The leakage check (validate.py, diag of the (channel, source account type,
+# destination account type) mix) showed laundering rows sitting on routes
+# honest customers almost never used: ACH between people, people paying
+# companies by ACH, company -> person-at-this-bank ACH, and card spend from
+# company accounts. Real banks carry plenty of each. These add the honest
+# volume on those routes from their own stream (STREAM_LOOKALIKE, i, 1).
+# Rates and sizes are assumptions; each block names the activity.
+
+def _ach_or_p2p(rng: np.random.Generator, cents: np.ndarray, p_ach: float) -> np.ndarray:
+    """ACH with probability p_ach, otherwise P2P when under the P2P limit."""
+    return np.where(rng.random(len(cents)) < p_ach, CH["ach"], _p2p_or_ach(cents)).astype(np.int8)
+
+
+def _monthly(cal: Calendar, rng: np.random.Generator, lo: int, hi: int) -> np.ndarray:
+    return in_range(monthly_on(cal, int(rng.integers(1, 29))), lo, hi)
+
+
+def _individual_everyday(ctx: ShardContext, i: int, buf: TxBuffer, seed: int, act: np.ndarray, chk: int) -> None:
+    world, key, cal = ctx.world, ctx.world.key, ctx.world.cal
+    rng = ids.rng_for(seed, STREAM_LOOKALIKE, i, 1)
+    lo, hi = world.active_range(i)
+
+    # (e) Rent from a tenant: about 1 in 10 US tax returns reports rental real
+    # estate income (IRS Schedule E statistics); 8% here, 1-2 tenants who pay
+    # by ACH or P2P every month, median $1.4k (assumption).
+    if rng.random() < 0.08:
+        for _ in range(int(rng.integers(1, 3))):
+            d = _monthly(cal, rng, lo, hi)
+            if not len(d):
+                continue
+            who = int(rng.integers(0, world.pools.persons))
+            rent = apply_rounding(rng, lognormal_cents(rng, 1400 * np.exp(0.35 * rng.standard_normal()), 0.03,
+                                                       len(d)), "rent")
+            buf.add(d, ids.make_ids(key, ids.NS_EXT_PERSON, who), chk, rent, _ach_or_p2p(rng, rent, 0.5))
+            buf.note_external(ids.NS_EXT_PERSON, who)
+
+    # (f) Support paid to someone outside the bank every month: child support,
+    # alimony, an elderly parent, a nanny. 7% of individuals, median $650
+    # (assumption), ACH 60% of the time.
+    if rng.random() < 0.07:
+        d = _monthly(cal, rng, lo, hi)
+        if len(d):
+            who = int(rng.integers(0, world.pools.persons))
+            amt = apply_rounding(rng, lognormal_cents(rng, 650 * np.exp(0.5 * rng.standard_normal()), 0.1,
+                                                      len(d)), "transfer")
+            buf.add(d, chk, ids.make_ids(key, ids.NS_EXT_PERSON, who), amt, _ach_or_p2p(rng, amt, 0.6))
+            buf.note_external(ids.NS_EXT_PERSON, who)
+
+    # (g) Regular transfers to family at this bank: an allowance to a student,
+    # help for a parent, a partner's share of the bills. 10% of individuals,
+    # 1-3 a month, median $350 (assumption).
+    if rng.random() < 0.10 and len(ctx.ind_idx) > 1:
+        other = int(rng.choice(ctx.ind_idx))
+        d = poisson_days(rng, ctx.w_business * act, float(rng.uniform(1, 3)))
+        ok = _internal_alive(world, np.full(len(d), other), d) & (other != i)
+        amt = apply_rounding(rng, lognormal_cents(rng, 350, 0.8, len(d)), "transfer")
+        buf.add(d[ok], chk, world.account_id(np.full(int(ok.sum()), other), SLOT_CHECKING), amt[ok],
+                _ach_or_p2p(rng, amt[ok], 0.5))
+
+    # (h) Paying local firms that bank here by ACH: a gym, a dentist, a
+    # private school, a contractor's invoice. 25% of individuals, about one a
+    # month spread over 1-3 firms, median $220 (assumption).
+    if rng.random() < 0.25 and len(ctx.corp_idx):
+        firms = rng.choice(ctx.corp_idx, size=int(rng.integers(1, 4)), p=ctx.corp_p)
+        d = poisson_days(rng, ctx.w_business * act, float(rng.uniform(0.5, 1.5)))
+        to = rng.choice(firms, size=len(d))
+        ok = _internal_alive(world, to, d)
+        amt = apply_rounding(rng, lognormal_cents(rng, 220, 0.9, len(d)), "invoice")
+        buf.add(d[ok], chk, world.account_id(to[ok], SLOT_OPERATING), amt[ok], _ach_or_p2p(rng, amt[ok], 0.8))
+
+    # (l) A few large cash deposits over the years: a car or boat sold for
+    # cash, savings kept at home, cash wedding or funeral gifts. 6% of
+    # individuals, 1-4 over the two years, $2k-$14k (median about $5.5k,
+    # assumption). Honest people also deposit just under $10k, out of a
+    # mistaken fear of the CTR; that is why structuring alerts need review.
+    if rng.random() < 0.06:
+        d = poisson_days(rng, ctx.w_cash_dep * act, float(rng.uniform(1, 4)) / 24)
+        if len(d):
+            amt = apply_rounding(rng, lognormal_cents(rng, 5_500, 0.55, len(d)), "cash")
+            amt = np.clip(amt, 200_000, 1_400_000)
+            br = np.where(rng.random(len(d)) < 0.85, int(world.home_branch[i]),
+                          rng.integers(0, world.pools.branches, size=len(d)))
+            buf.add(d, world.cash_id(br), chk, amt, CH["cash_deposit"])
+
+    # (m) Personal domestic wires: house sale proceeds, an inheritance or a
+    # relative's help coming in (8%); a down payment, a car bought from a
+    # private seller or money to family going out (8%). 1-3 each over the
+    # two years, median $12k in and $7k out (assumption).
+    if rng.random() < 0.08:
+        d = poisson_days(rng, ctx.w_business * act, float(rng.uniform(1, 3)) / 24)
+        if len(d):
+            amt = apply_rounding(rng, lognormal_cents(rng, 12_000, 1.0, len(d)), "transfer")
+            person = rng.random() < 0.6
+            ns = ids.NS_EXT_PERSON if person else ids.NS_EXT_BUSINESS
+            who = int(rng.integers(0, world.pools.persons if person else world.pools.businesses))
+            buf.add(d, ids.make_ids(key, ns, who), chk, amt, CH["wire_domestic"])
+            buf.note_external(ns, who)
+    if rng.random() < 0.08:
+        d = poisson_days(rng, ctx.w_business * act, float(rng.uniform(1, 3)) / 24)
+        if len(d):
+            amt = apply_rounding(rng, lognormal_cents(rng, 7_000, 1.0, len(d)), "transfer")
+            person = rng.random() < 0.6
+            ns = ids.NS_EXT_PERSON if person else ids.NS_EXT_BUSINESS
+            who = int(rng.integers(0, world.pools.persons if person else world.pools.businesses))
+            buf.add(d, chk, ids.make_ids(key, ns, who), amt, CH["wire_domestic"])
+            buf.note_external(ns, who)
+
+
+def _corporate_everyday(ctx: ShardContext, i: int, buf: TxBuffer, seed: int, act: np.ndarray, op: int,
+                        rev: np.ndarray) -> None:
+    world, key = ctx.world, ctx.world.key
+    rng = ids.rng_for(seed, STREAM_LOOKALIKE, i, 1)
+    scale = float(world.size[i]) / 60_000
+
+    # (i) Owner draws and top-ups. Most US employer firms are small and
+    # owner-run; owners pay themselves by transfers from the business account
+    # and put money back in lean months. 60% of corporates are owned by one
+    # of the bank's own individual customers (assumption: banks cross-sell
+    # personal and business accounts). Draws ~1.5 a month at ~4% of monthly
+    # revenue each, top-ups ~1 every 6 months at ~5% (assumption).
+    if rng.random() < 0.6 and len(ctx.ind_idx):
+        owner = int(rng.choice(ctx.ind_idx))
+        own = world.account_id(owner, SLOT_CHECKING)
+        d = poisson_days(rng, ctx.w_business * act, 1.5)
+        ok = _internal_alive(world, np.full(len(d), owner), d)
+        amt = apply_rounding(rng, lognormal_cents(rng, rev[d] * 0.04, 0.5, len(d)), "transfer")
+        buf.add(d[ok], op, own, amt[ok], _ach_or_p2p(rng, amt[ok], 0.75))
+        d = poisson_days(rng, ctx.w_business * act, 0.17)
+        ok = _internal_alive(world, np.full(len(d), owner), d)
+        amt = apply_rounding(rng, lognormal_cents(rng, rev[d] * 0.05, 0.6, len(d)), "transfer")
+        buf.add(d[ok], own, op, amt[ok], _ach_or_p2p(rng, amt[ok], 0.75))
+
+    # (j) Business debit card: supplies, fuel, meals, software. Small firms
+    # put a few purchases a week on the business card (assumption), median $90.
+    d = poisson_days(rng, ctx.w_spend * act, 8.0 * scale ** 0.4 * float(np.exp(0.5 * rng.standard_normal())))
+    merch = zipf_choice(rng, world.pools.merchants, len(d))
+    buf.add(d, op, ids.make_ids(key, ids.NS_MERCHANT, merch), lognormal_cents(rng, 90, 1.0, len(d)), CH["card"])
+    buf.note_external(ids.NS_MERCHANT, np.unique(merch))
+
+    # (k) Customers who are people paying by ACH or P2P-for-business: service
+    # invoices, tuition, rent to a property company, deposits. A few a week,
+    # median $350; 15% of payers bank here too (assumption).
+    d = poisson_days(rng, ctx.w_business * act, 5.0 * scale ** 0.4 * float(np.exp(0.6 * rng.standard_normal())))
+    n = len(d)
+    if n:
+        amt = apply_rounding(rng, lognormal_cents(rng, 350, 1.0, n), "invoice")
+        per = rng.integers(0, world.pools.persons, n)
+        src = ids.make_ids(key, ids.NS_EXT_PERSON, per)
+        other = rng.choice(ctx.ind_idx, n) if len(ctx.ind_idx) else np.zeros(n, np.int64)
+        inside = (rng.random(n) < 0.15) & bool(len(ctx.ind_idx)) & _internal_alive(world, other, d)
+        src = np.where(inside, world.account_id(other, SLOT_CHECKING), src)
+        buf.note_external(ids.NS_EXT_PERSON, np.unique(per[~inside]))
+        buf.add(d, src, op, amt, _ach_or_p2p(rng, amt, 0.55))
 
 
 # ---- corporates --------------------------------------------------------------------------
@@ -584,6 +958,13 @@ def simulate_corporate(ctx: ShardContext, i: int, buf: TxBuffer, seed: int) -> N
     # negative that keeps "sub-threshold cash" from being a label by itself.
     if cash_share > 0:
         rate = float(np.clip(4 + 8 * scale ** 0.5, 2, 26))
+        # A third of them take cash to the bank only once or twice a week
+        # (assumption: small owner-run shops limit bank trips), so their
+        # deposits are larger and many land in the $5k-$10k band. Drawn from
+        # the look-alike stream (generator 1.1).
+        wk = ids.rng_for(seed, STREAM_LOOKALIKE, i, 2)
+        if wk.random() < 0.35:
+            rate = float(wk.uniform(4, 9))
         d = poisson_days(rng, ctx.w_cash_dep * act, rate)
         br = np.where(rng.random(len(d)) < 0.9, branch, rng.integers(0, world.pools.branches, size=len(d)))
         amt = apply_rounding(rng, lognormal_cents(rng, rev[d] * cash_share / rate, 0.45, len(d)), "cash")
@@ -614,7 +995,7 @@ def simulate_corporate(ctx: ShardContext, i: int, buf: TxBuffer, seed: int) -> N
 
     # Quarterly estimated income tax: 15 Jan / Apr / Jun / Sep (IRS Form 1120-W schedule).
     qdays = []
-    for m_idx, start_day in enumerate(cal.month_start):
+    for start_day in cal.month_start:
         cm = int(cal.calendar_month[start_day])
         if cm in (1, 4, 6, 9):
             qdays.append(start_day + 14)
@@ -644,6 +1025,9 @@ def simulate_corporate(ctx: ShardContext, i: int, buf: TxBuffer, seed: int) -> N
             amt = apply_rounding(rng, lognormal_cents(rng, rev[d] * 0.08, 0.7, len(d)), "transfer")
             ch = np.where(rng.random(len(d)) < 0.5, CH["internal_transfer"], CH["wire_domestic"])
             buf.add(d[ok], op, world.account_id(to[ok], SLOT_OPERATING), amt[ok], ch[ok])
+
+    _corporate_lookalikes(ctx, i, buf, seed, hi, act, op, rev, bool(cash_intensive))
+    _corporate_everyday(ctx, i, buf, seed, act, op, rev)
 
 
 # ---- shard ----------------------------------------------------------------------------

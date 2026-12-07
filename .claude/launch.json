@@ -39,6 +39,22 @@
         "dev"
       ],
       "port": 5173
+    },
+    {
+      "name": "wp-react-kit",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "C:/Storage/Learning/College/SEM V/Exam Prep/WP/react-offline-kit/vite-app",
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "5180",
+        "--strictPort"
+      ],
+      "port": 5180,
+      "autoPort": false
     }
   ]
 }

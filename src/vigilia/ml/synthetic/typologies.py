@@ -27,7 +27,7 @@ import pandas as pd
 
 from . import ids
 from .amounts import apply_rounding, atm_cents
-from .timeline import CH, CHANNELS, Calendar, sample_seconds
+from .timeline import CH, CHANNELS, HOUR_PROFILES, Calendar, sample_seconds
 from .world import (
     CORPORATE,
     FINANCE_CENTRES,
@@ -49,6 +49,37 @@ TYPOLOGY_P = np.array([0.25, 0.25, 0.20, 0.30])
 
 CTR_THRESHOLD_CENTS = 10_000 * 100  # 31 CFR 1010.311 currency transaction report
 P2P_MAX_CENTS = 2_500 * 100  # single P2P payment limit, assumption (see PatternFactory.p2p_ok)
+
+# Camouflage by splitting (generator 1.1). Launderers keep each payment the
+# size of an ordinary payment on that rail and send several in a burst rather
+# than one conspicuous lump (FATF money-mule guidance; FinCEN advisories on
+# funnel accounts describe many modest transfers). A pattern payment larger
+# than SPLIT_TRIGGER x the piece median is sent as several pieces drawn from
+# lognormal(median, sigma), all inside SPLIT_WINDOW_S of the original time.
+# Medians sit near the upper quartile of licit traffic on each rail in the dev
+# preset (assumption, chosen so size alone stays a weak signal). The burst of
+# parallel edges is a structural signal a graph model can learn; a
+# per-transaction model cannot see it.
+PIECE = {  # channel -> (median USD, sigma)
+    CH["p2p"]: (300.0, 0.8),
+    CH["ach"]: (1_500.0, 0.9),
+    CH["wire_domestic"]: (6_000.0, 0.9),
+    CH["wire_international"]: (2_500.0, 0.9),
+}
+SPLIT_TRIGGER = 2.5
+MAX_PIECES = 10
+SPLIT_WINDOW_S = 40 * 60
+
+# Payments between two people (an outside person or an individual's checking
+# account) mostly go by P2P when they fit under the P2P limit, as honest
+# person-to-person payments do; ACH between people is uncommon in licit
+# traffic (generator 1.1, leakage check). Share kept on ACH: assumption.
+PERSON_ACH_KEEP = 0.25
+# Actor reuse: each pick prefers actors used less often, weight
+# 1 / (1 + uses)^REUSE_POWER. Mule accounts are churned quickly in practice
+# (FATF money-mule guidance); without this, a few actors carried most
+# patterns and a model could learn the actors rather than the typology.
+REUSE_POWER = 2.0
 
 # Destination countries for laundered money leaving the country. A mix of
 # finance centres, trade partners and remittance corridors (assumption): all
@@ -85,6 +116,15 @@ class Scheduler:
         if d >= self.cal.n_days:
             return None
         return int(self.cal.to_ts(d, sample_seconds(rng, np.array([ch]))[0]))
+
+    def fits(self, ts: int, ch: int) -> bool:
+        """True when `ts` falls on a day and in an hour that channel `ch` uses
+        in normal traffic (settlement calendar and hour-of-day profile)."""
+        d = self.day_of(ts)
+        if d < 0 or d >= self.cal.n_days or int(self.next_ok[ch][d]) != d:
+            return False
+        hour = int((ts - self.cal.day0_utc) % 86400 // 3600)
+        return bool(HOUR_PROFILES[ch][hour] > 0)
 
     def after(self, rng: np.random.Generator, ts0: int, min_h: float, max_h: float, ch: int) -> int | None:
         """A time roughly `min_h`-`max_h` hours after ts0 (strictly later),
@@ -137,12 +177,17 @@ class PatternFactory:
         n_front = min(len(corp), max(2, int(0.05 * len(corp))))
         self.fronts = rng.choice(corp, size=n_front, replace=False, p=w_corp / w_corp.sum()) if n_front else corp
         self.dest_codes, self.dest_p = _weights(_DEST)
+        self.uses = np.zeros(world.n, dtype=np.int64)
+        self.person_accts: set[int] = set()
 
     # ---- helpers --------------------------------------------------------------------
 
     def acct(self, cust: int) -> int:
-        slot = SLOT_OPERATING if self.w.ctype[cust] == CORPORATE else SLOT_CHECKING
-        return int(self.w.account_id(cust, slot))
+        corp = self.w.ctype[cust] == CORPORATE
+        a = int(self.w.account_id(cust, SLOT_OPERATING if corp else SLOT_CHECKING))
+        if not corp:
+            self.person_accts.add(a)
+        return a
 
     def fresh_ext(self, country: str = "US") -> int:
         """A new outside person account used only by patterns (a mule abroad,
@@ -150,12 +195,16 @@ class PatternFactory:
         idx = self.n_ext
         self.n_ext += 1
         self.ext_rows.append((ids.NS_PATTERN_EXT, idx, country))
-        return int(ids.make_ids(self.key, ids.NS_PATTERN_EXT, idx))
+        a = int(ids.make_ids(self.key, ids.NS_PATTERN_EXT, idx))
+        self.person_accts.add(a)
+        return a
 
     def pool_person(self, rng) -> int:
         idx = int(rng.integers(0, self.w.pools.persons))
         self.ext_rows.append((ids.NS_EXT_PERSON, idx, ""))
-        return int(ids.make_ids(self.key, ids.NS_EXT_PERSON, idx))
+        a = int(ids.make_ids(self.key, ids.NS_EXT_PERSON, idx))
+        self.person_accts.add(a)
+        return a
 
     def pool_business(self, rng, foreign: bool | None = None) -> int:
         for _ in range(50):
@@ -190,11 +239,13 @@ class PatternFactory:
         for _ in range(40):
             if len(pool) < k:
                 return None
-            who = rng.choice(pool, size=k, replace=False)
+            w = 1.0 / (1.0 + self.uses[pool]) ** REUSE_POWER
+            who = rng.choice(pool, size=k, replace=False, p=w / w.sum())
             lo = int(np.max(np.maximum(self.w.onboard_day[who], 0)))
             hi = int(np.min(self.w.close_day[who])) - span_days
             hi = min(hi, cal.n_days - span_days)
             if hi > lo:
+                self.uses[who] += 1
                 return who, int(rng.integers(lo, hi))
         return None
 
@@ -217,6 +268,54 @@ class PatternFactory:
     def amount(self, rng, cents: float, ch: int) -> int:
         style = {CH["p2p"]: "p2p", CH["cash_deposit"]: "cash", CH["cash_withdrawal"]: "cash"}.get(ch, "invoice")
         return int(apply_rounding(rng, np.array([max(int(cents), 100)]), style)[0])
+
+    def pieces(self, rng, cents: int, ch: int) -> list[int]:
+        """Split one payment into ordinary-sized pieces (see PIECE). The
+        pieces never add up to more than `cents`, so a hop never forwards
+        more than it received."""
+        cents = int(cents)
+        if ch not in PIECE or cents <= 0:
+            return [cents]
+        median, sigma = PIECE[ch]
+        if cents <= SPLIT_TRIGGER * median * 100:
+            return [cents]
+        out, left = [], cents
+        while left > 0 and len(out) < MAX_PIECES - 1:
+            want = median * 100 * float(np.exp(sigma * rng.standard_normal()))
+            piece = min(self.amount(rng, want, ch), left)
+            if left - piece < 0.25 * median * 100:  # do not leave a tiny tail
+                break
+            out.append(piece)
+            left -= piece
+        if left > 0:
+            if len(out) == MAX_PIECES - 1:  # too big for the cap: spread the rest evenly
+                extra = left // MAX_PIECES
+                out = [x + extra for x in out]
+                left -= extra * len(out)
+            out.append(left)
+        return out
+
+    def send(self, p: _Pattern, rng, ts, src, dst, cents, ch, role: str) -> None:
+        """Add one pattern payment, split into a burst of pieces if large."""
+        if ts is None:
+            return
+        if (ch == CH["ach"] and int(src) in self.person_accts and int(dst) in self.person_accts
+                and rng.random() >= PERSON_ACH_KEEP):
+            ch = CH["p2p"]  # see PERSON_ACH_KEEP
+        parts = self.pieces(rng, cents, ch)
+        offs = np.sort(rng.integers(0, SPLIT_WINDOW_S, size=len(parts)))
+        offs[0] = 0
+        for off, c in zip(offs, parts, strict=True):
+            piece_ch = self.p2p_ok(ch, c)
+            t = int(ts) + int(off)
+            # `ts` was drawn for the caller's channel. A piece that moved rail
+            # (ACH <-> P2P above) or that the split window pushed past the
+            # rail's hours would sit at a time licit traffic on that rail never
+            # uses, which a model learns as a label. Re-draw it from the rail's
+            # own profile, still no earlier than t (generator 1.1).
+            if not self.sched.fits(t, piece_ch):
+                t = self.sched.after(rng, t - 1, 0, 0, piece_ch)
+            p.add(t, src, dst, c, piece_ch, role)
 
     # ---- typologies -------------------------------------------------------------------
 
@@ -252,15 +351,16 @@ class PatternFactory:
         parts = rng.dirichlet(np.full(int(rng.integers(2, 6)), 3.0)) * moved
         t = last
         for part in parts:
+            # Mostly ordinary rails; wires are costlier and more scrutinised (assumption).
             ch = int(rng.choice([CH["wire_international"], CH["wire_domestic"], CH["ach"], CH["p2p"]],
-                                p=[0.25, 0.2, 0.3, 0.25]))
+                                p=[0.15, 0.15, 0.45, 0.25]))
             ch = self.p2p_ok(ch, part)
             if ch == CH["wire_international"]:
                 dst = self.foreign_dest(rng)
             else:
                 dst = self.acct(int(rng.choice(self.mules))) if rng.random() < 0.3 else self.outside_source(rng)
             t2 = self.sched.after(rng, t, 12, 120, ch)
-            p.add(t2, a, dst, self.amount(rng, part, ch), ch, "exit")
+            self.send(p, rng, t2, a, dst, self.amount(rng, part, ch), ch, "exit")
             t = t2 or t
         return p
 
@@ -283,11 +383,11 @@ class PatternFactory:
             ins_total, last_in = 0, None
             for _k in range(n_in):
                 raw = median / n_in * 100 * np.exp(0.7 * rng.standard_normal())
-                ch = self.p2p_ok(int(rng.choice([CH["ach"], CH["p2p"], CH["wire_domestic"]], p=[0.45, 0.35, 0.20])),
+                ch = self.p2p_ok(int(rng.choice([CH["ach"], CH["p2p"], CH["wire_domestic"]], p=[0.60, 0.30, 0.10])),
                                  raw)
                 cents = self.amount(rng, raw, ch)
                 ts = self.sched.on_day(rng, t_day + int(rng.integers(0, 2)), ch)
-                p.add(ts, self.outside_source(rng), a, cents, ch, "in")
+                self.send(p, rng, ts, self.outside_source(rng), a, cents, ch, "in")
                 if ts is not None:
                     ins_total += cents
                     last_in = ts if last_in is None else max(last_in, ts)
@@ -295,12 +395,17 @@ class PatternFactory:
                 break
             out_total = ins_total * rng.uniform(0.90, 0.99)  # keeps a 1-10% cut
             parts = rng.dirichlet(np.full(int(rng.integers(1, 4)), 3.0)) * out_total
+            left = ins_total  # rounding each out up must never send more than came in
             for part in parts:
                 ch = self.p2p_ok(int(rng.choice([CH["wire_domestic"], CH["wire_international"], CH["p2p"], CH["ach"]],
-                                                p=[0.35, 0.25, 0.25, 0.15])), part)
+                                                p=[0.15, 0.15, 0.30, 0.40])), part)
                 dst = self.foreign_dest(rng) if ch == CH["wire_international"] else (
                     self.acct(int(rng.choice(self.mules))) if rng.random() < 0.25 else self.outside_source(rng))
-                p.add(self.sched.after(rng, last_in, 2, 48, ch), a, dst, self.amount(rng, part, ch), ch, "out")
+                cents = min(self.amount(rng, part, ch), left)
+                if cents <= 0:
+                    break
+                left -= cents
+                self.send(p, rng, self.sched.after(rng, last_in, 2, 48, ch), a, dst, cents, ch, "out")
             t_day = self.sched.day_of(last_in) + int(rng.integers(3, 21))
         return p if len(p.rows) >= 2 else None
 
@@ -341,24 +446,27 @@ class PatternFactory:
             ch = CH["wire_international"] if src_foreign else CH["wire_domestic"]
             ts = self.sched.on_day(rng, day, ch)
             prev = self.amount(rng, amt, ch)
-            p.add(ts, src, accts[0], prev, ch, "in")
+            self.send(p, rng, ts, src, accts[0], prev, ch, "in")
             if ts is None:
                 break
             hops = list(zip(accts[:-1], accts[1:], strict=True)) + ([(accts[-1], accts[0])] if cycle else [])
             for s, d in hops:
                 amt *= 1 - rng.uniform(0.005, 0.03)  # fee / cut per hop, assumption
-                ch = self.p2p_ok(int(rng.choice([CH["wire_domestic"], CH["ach"], CH["p2p"]], p=[0.5, 0.35, 0.15])),
+                ch = self.p2p_ok(int(rng.choice([CH["wire_domestic"], CH["ach"], CH["p2p"]], p=[0.25, 0.55, 0.20])),
                                  amt)
                 t2 = self.sched.after(rng, ts, 1, 72, ch)
                 # Rounding must not forward more than the account just received.
                 prev = min(self.amount(rng, amt, ch), prev)
-                p.add(t2, s, d, prev, ch, "hop")
+                self.send(p, rng, t2, s, d, prev, ch, "hop")
                 ts = t2 or ts
-            # Out of the system from the last account (also after a cycle).
+            # Out of the system from the last account (also after a cycle):
+            # abroad by wire, or to an outside business by ACH (50/50, assumption).
             last = accts[0] if cycle else accts[-1]
             amt *= 1 - rng.uniform(0.005, 0.03)
-            p.add(self.sched.after(rng, ts, 2, 96, CH["wire_international"]), last, sink,
-                  min(self.amount(rng, amt, CH["wire_international"]), prev), CH["wire_international"], "exit")
+            ch = CH["wire_international"] if rng.random() < 0.5 else CH["ach"]
+            out_to = sink if ch == CH["wire_international"] else self.pool_business(rng, foreign=False)
+            self.send(p, rng, self.sched.after(rng, ts, 2, 96, ch), last, out_to,
+                      min(self.amount(rng, amt, ch), prev), ch, "exit")
             day = self.sched.day_of(ts) + int(rng.integers(10, 30))
         return p if len(p.rows) >= 3 else None
 
@@ -387,11 +495,11 @@ class PatternFactory:
         total, last = 0, None
         for s in senders:
             for _ in range(int(rng.integers(1, 3))):
-                ch = CH["p2p"] if rng.random() < 0.7 else CH["ach"]
+                ch = CH["p2p"] if rng.random() < 0.55 else CH["ach"]
                 # Small amounts sized like ordinary P2P, median ~$250 (assumption).
                 cents = self.amount(rng, 250 * 100 * np.exp(0.8 * rng.standard_normal()), ch)
                 ts = self.sched.on_day(rng, start + int(rng.integers(0, in_span)), ch)
-                p.add(ts, s, a, cents, ch, "in")
+                self.send(p, rng, ts, s, a, cents, ch, "in")  # person-to-person rail rule applies
                 if ts is not None:
                     total += cents
                     last = ts if last is None else max(last, ts)
@@ -405,7 +513,7 @@ class PatternFactory:
                                             p=[0.6, 0.25, 0.15])), part)
             dst = self.foreign_dest(rng) if ch == CH["wire_international"] else (
                 self.acct(int(rng.choice(self.mules))) if rng.random() < 0.3 else self.outside_source(rng))
-            p.add(self.sched.after(rng, t, 6, 120, ch), a, dst, self.amount(rng, part, ch), ch, "out")
+            self.send(p, rng, self.sched.after(rng, t, 6, 120, ch), a, dst, self.amount(rng, part, ch), ch, "out")
         card_left = remaining * 0.25
         while card_left > 2_000:
             # Everyday-sized purchases, a little above normal debit spend (assumption).

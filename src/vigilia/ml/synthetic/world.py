@@ -23,6 +23,7 @@ STREAM_CUSTOMER = 2
 STREAM_SHARD = 3
 STREAM_PATTERNS = 4
 STREAM_LABELS = 5
+STREAM_LOOKALIKE = 6  # licit look-alike behaviours (generator 1.1), own stream so older draws stay put
 
 INDIVIDUAL, CORPORATE = 0, 1
 

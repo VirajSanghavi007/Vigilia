@@ -176,8 +176,11 @@ def _check_pattern(typology: str, g: pd.DataFrame) -> dict[str, bool]:
         returns = bool(hops["dst_account_id"].isin(first).any())
         checks["has_hops"] = len(hops) >= 2
         checks["cycle_matches_type"] = returns == (typology == "layering_cycle")
-        checks["hops_not_growing"] = bool(hops["amount_cents"].max() <= ins["amount_cents"].max() * 1.01) \
-            if len(hops) and len(ins) else False
+        # Payments may be split into several pieces (typologies.PIECE), so
+        # compare money per hop edge, summed over pieces and rounds, with the
+        # money that entered the chain.
+        per_edge = hops.groupby(["src_account_id", "dst_account_id"])["amount_cents"].sum()
+        checks["hops_not_growing"] = bool(per_edge.max() <= in_sum * 1.01) if len(hops) and len(ins) else False
     elif typology == "fan_in_out":
         checks["many_senders"] = ins["src_account_id"].nunique() >= 5
     return checks

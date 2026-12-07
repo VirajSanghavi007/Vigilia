@@ -39,6 +39,22 @@ Agent-based, one behaviour profile per customer segment, simulated day by day:
 - **Time:** daily and weekly cycles, payday spikes, month and quarter ends, holidays; behaviour drifts slowly over months (income growth, new counterparties, churn) so there is real temporal drift.
 - **Amounts:** per segment and per transaction purpose, lognormal or mixture distributions, with realistic rounding habits for *both* licit and illicit (people pay rent in round numbers too).
 
+### 3.1 Licit look-alikes (generator 1.1)
+
+The first leakage runs showed laundering rows stood out less by amount than by *who* and *how*: bursts of payments from many outside people into one personal account, money paid on within a day or two, ACH and wire hops between the bank's own customers, inbound wires, and $3k-$10k cash deposits by individuals were all rare in licit traffic. Honest customers produce every one of those shapes, so the generator now adds the honest versions (`behaviour._individual_lookalikes`, `behaviour._corporate_lookalikes`, own random stream so the older behaviours keep their draws). Rates are assumptions:
+
+| Look-alike | Real activity it stands for | Shape it covers |
+|---|---|---|
+| Collect and pay on (5% of individuals, 12% of accounts opened in the window) | lease holder collecting roommates' rent, trip organiser, family pooling money | fan-in / fan-out collection |
+| Larger transfers to fellow customers (25% of individuals, ~2 in two years, median $2.5k) | family loans and gifts, private car sale, local contractor | person-to-person and person-to-company layering hops |
+| Inbound wires (15% of individuals, median $4k; 40% paid on within days) and wires from family abroad (40% of remitters) | house-sale proceeds, inheritance, settlements | the wire that starts a layering chain |
+| Large cash deposits (4% of individuals, median $4.5k, uncapped) | car sold for cash, cash kept at home, cash-paid side work | structuring placements |
+| Intermediary companies (~10% of corporates, more if cash-intensive or high-risk rated) | property managers, staffing agencies, escrow / title and travel agents | front companies in pass-through and layering |
+
+### 3.2 Launderers' camouflage (generator 1.1)
+
+Launderers keep each payment the size the rail normally carries: a payment more than 2.5 times the rail's typical piece (P2P $300, ACH $1.5k, domestic wire $6k, international wire $2.5k) is split into up to 10 pieces sent within 40 minutes (`typologies.PatternFactory.pieces` / `send`). Pattern sizes scale with the actor's own income or revenue. Layering exits leave half by international wire and half by ACH to a domestic business, not always abroad.
+
 ## 4. Injected typologies (each labelled with typology and pattern-instance id)
 
 Matching the frontend's typology list:
