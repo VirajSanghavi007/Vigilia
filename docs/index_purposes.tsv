@@ -79,3 +79,9 @@ frontend/src/lib/analyticsApi.ts	Typed client for the /v1/analytics dashboard, r
 frontend/src/routes.ts	Route paths and link builders shared by every page.
 frontend/src/lib/csv.ts	Turns table rows into CSV text and downloads it as a dated vigilia-<name>.csv file.
 frontend/src/components/Notice.tsx	App-wide toast: NoticeProvider, useNotice to show a short message after a button click, useExport to download rows as CSV and confirm it.
+src/vigilia/desktop/__init__.py	Desktop app package: runs the whole demo stack behind one native window.
+src/vigilia/desktop/__main__.py	`python -m vigilia.desktop` entry point.
+src/vigilia/desktop/config.py	Launch settings (ports, compose project, skips) from the command line, plus the env handed to child processes.
+src/vigilia/desktop/stack.py	Starts Docker services, migrations, data, detector, API and Vite in order; stops what it started.
+src/vigilia/desktop/window.py	pywebview window: loading page with progress, then the dashboard; closing it stops the stack.
+scripts/vigilia_desktop.pyw	What the Vigilia shortcut runs (pythonw, no console): puts src on the path and opens the desktop app.

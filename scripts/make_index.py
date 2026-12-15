@@ -14,6 +14,7 @@ if len(sys.argv) > 2 and Path(sys.argv[2]).exists():
 
 py_files = sorted(p for p in (root / "src").rglob("*.py") if "__pycache__" not in p.parts)
 py_files += sorted(p for p in (root / "scripts").glob("*.py") if p.name in {"create_user.py", "load_bank_data_postgres.py", "run_detector.py", "generate_bank_data.py", "load_elliptic_memgraph.py"})
+py_files += sorted((root / "scripts").glob("vigilia_desktop.pyw"))
 ts_files = sorted(p for p in (root / "frontend" / "src").rglob("*") if p.suffix in {".ts", ".tsx"})
 mods = {}
 for p in py_files:

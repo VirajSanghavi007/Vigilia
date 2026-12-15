@@ -27,6 +27,9 @@ ml = [
     "torch_geometric==2.8.0.post1",
     "wandb>=0.30.0",
 ]
+desktop = [
+    "pywebview>=6.0",
+]
 
 [dependency-groups]
 dev = [

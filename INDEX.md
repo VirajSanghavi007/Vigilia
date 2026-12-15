@@ -10,6 +10,7 @@ api -> domain  (25)
 api -> infra  (11)
 api -> shared  (1)
 infra -> domain  (16)
+scripts -> desktop  (1)
 scripts -> domain  (2)
 scripts -> infra  (5)
 scripts -> ml  (3)
@@ -205,6 +206,8 @@ scripts -> ml  (3)
 - `scripts/load_elliptic_memgraph.py`: Load the full Elliptic dataset into Memgraph (what start_memgraph.bat runs).
 - `scripts/run_detector.py`: Runs alert detection against the database and selects top findings per rule.
   - uses: `src/vigilia/domain/alerts/__init__.py`, `src/vigilia/domain/alerts/rules.py`, `src/vigilia/infra/db/alerts_repo.py`, `src/vigilia/infra/db/config.py`, `src/vigilia/infra/db/migrate.py`
+- `scripts/vigilia_desktop.pyw`: What the Vigilia shortcut runs (pythonw, no console): puts src on the path and opens the desktop app.
+  - uses: `src/vigilia/desktop/window.py`
 
 ### src/vigilia
 
@@ -265,6 +268,20 @@ scripts -> ml  (3)
 - `src/vigilia/api/v1/security.py`: Who is calling, and may they: the session cookie and permission checks.
   - uses: `src/vigilia/domain/audit/__init__.py`, `src/vigilia/domain/auth/__init__.py`, `src/vigilia/infra/db/__init__.py`
   - used by: `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/routers/analytics.py`, `src/vigilia/api/v1/routers/audit.py`, `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/api/v1/routers/graph.py`, `src/vigilia/api/v1/routers/ingest.py`, `src/vigilia/api/v1/routers/ledger.py`
+
+### src/vigilia/desktop
+
+- `src/vigilia/desktop/__init__.py`: Desktop app package: runs the whole demo stack behind one native window.
+- `src/vigilia/desktop/__main__.py`: `python -m vigilia.desktop` entry point.
+  - uses: `src/vigilia/desktop/window.py`
+- `src/vigilia/desktop/config.py`: Launch settings (ports, compose project, skips) from the command line, plus the env handed to child processes.
+  - used by: `src/vigilia/desktop/stack.py`, `src/vigilia/desktop/window.py`
+- `src/vigilia/desktop/stack.py`: Starts Docker services, migrations, data, detector, API and Vite in order; stops what it started.
+  - uses: `src/vigilia/desktop/config.py`
+  - used by: `src/vigilia/desktop/window.py`
+- `src/vigilia/desktop/window.py`: pywebview window: loading page with progress, then the dashboard; closing it stops the stack.
+  - uses: `src/vigilia/desktop/config.py`, `src/vigilia/desktop/stack.py`
+  - used by: `scripts/vigilia_desktop.pyw`, `src/vigilia/desktop/__main__.py`
 
 ### src/vigilia/domain
 

@@ -4,7 +4,27 @@ This is a 10-minute presenter script for walking through Vigilia end to end. It 
 
 ## Before You Start
 
-Run the startup script from the repository root:
+### Desktop app (one double-click)
+
+Install the shortcut once, from the checkout you demo from:
+
+```powershell
+scripts/install_desktop_shortcut.ps1
+```
+
+It puts a **Vigilia** shortcut on the Desktop and in the Start Menu (remove them with `-Remove`). It needs the `desktop` extra (`pywebview`) in the Python you pass with `-Python` (default: the global venv).
+
+Then start Docker Desktop and double-click **Vigilia**. A window opens with a progress page and walks the same steps as `demo_up.ps1`: Postgres and Memgraph in Docker, migrations, the dataset if the ledger is empty, the detector if there are no alerts yet, the API on `:8000` and the dashboard on `:5173`. When both answer, the window switches to the dashboard's sign-in page. Closing the window stops the API and the dashboard it started; Postgres and Memgraph keep running so the next launch is fast (stop them with `docker compose stop`, or start the app with `--stop-containers`).
+
+- The first launch on a checkout can take a few minutes (Vite builds its dependency cache; the app waits up to 300 s, `--timeout` changes that). Open it once before the interview so later launches are quick.
+- If the API or dashboard is already running (for example from `demo_up.ps1`), the app reuses it and leaves it running when closed.
+- If a step fails, the window shows the reason and where the logs are: `data/logs/desktop.log` (steps), `desktop-api.log`, `desktop-web.log`.
+- With no users in the database it stops and shows the `create_user.py` command to run first; it never creates accounts itself.
+- Other ports or a separate throwaway stack: `python scripts/vigilia_desktop.pyw --project <name> --api-port <n> --web-port <n> --pg-port <n> --bolt-port <n> --mg-log-port <n>` (`--check` prints the settings and exits).
+
+### Scripts
+
+Or run the startup script from the repository root:
 
 ```powershell
 scripts/demo_up.ps1
