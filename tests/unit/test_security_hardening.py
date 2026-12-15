@@ -146,3 +146,17 @@ def test_headers_also_on_errors():
     resp = TestClient(app).get("/v1/graph/schema")
     assert resp.status_code == 401
     assert resp.headers["content-security-policy"] == CSP
+
+
+def test_migration_0005_seeds_and_removes_the_new_permissions(monkeypatch):
+    import importlib
+
+    mig = importlib.import_module("vigilia.infra.db.migrations.versions.0005_graph_ingest_permissions")
+    ran = []
+    monkeypatch.setattr(mig.op, "execute", ran.append, raising=False)
+    mig.upgrade()
+    mig.downgrade()
+    up, down = ran
+    for needle in ("'graph:read'", "'ingest:write'", "('admin', 'ingest:write')", "('analyst', 'graph:read')"):
+        assert needle in up
+    assert "DELETE FROM permissions" in down and "DELETE FROM roles WHERE role = 'admin'" in down
