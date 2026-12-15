@@ -135,3 +135,10 @@ tests/elliptic_fixture.py	Writes a small Elliptic dataset with known and unknown
 tests/unit/test_benchmark_elliptic.py	Checks feature scaling, causal neighborhoods, threshold selection and CLI configuration.
 tests/smoke/test_benchmark_elliptic_smoke.py	Runs the Elliptic CLI on a small dataset and checks its JSON output.
 tests/integration/test_benchmark_elliptic_integration.py	Trains both models on real CSV fixtures, checks temporal metrics and verifies checkpoint reuse.
+src/vigilia/desktop/__init__.py	Desktop app package: runs the whole demo stack behind one native window.
+src/vigilia/desktop/__main__.py	`python -m vigilia.desktop` entry point.
+src/vigilia/desktop/config.py	Launch settings (ports, compose project, skips) from the command line, plus the env handed to child processes.
+src/vigilia/desktop/stack.py	Starts Docker services, migrations, data, detector, API and Vite in order; stops what it started.
+src/vigilia/desktop/window.py	pywebview window: loading page with progress, then the dashboard; closing it stops the stack.
+scripts/vigilia_desktop.pyw	What the Vigilia shortcut runs (pythonw, no console): puts src on the path and opens the desktop app.
+.trivyignore.yaml	Scopes Trivy's one accepted false positive (gcp-service-account rule in the vendored anthropic package); read by the docker-build job, guarded by tests/smoke/test_deploy_config_smoke.py.

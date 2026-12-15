@@ -11,6 +11,7 @@ api -> infra  (15)
 api -> shared  (1)
 infra -> domain  (24)
 ml -> domain  (2)
+scripts -> desktop  (1)
 scripts -> domain  (3)
 scripts -> infra  (7)
 scripts -> ml  (3)
@@ -21,10 +22,6 @@ tests -> ml  (30)
 ```
 
 ## Files
-
-### repository root
-
-- `.trivyignore.yaml`: Scopes Trivy's one accepted false positive (the `gcp-service-account` rule in the vendored `anthropic` package); read by the `docker-build` job in `.github/workflows/ci-cd.yml` and guarded by `tests/smoke/test_deploy_config_smoke.py`.
 
 ### deploy/dex
 
@@ -219,6 +216,10 @@ tests -> ml  (30)
 - `frontend/src/lib/theme.ts`: Manages light, dark, and system theme preferences in localStorage.
   - used by: `frontend/src/components/Header.tsx`, `frontend/src/components/ProfilePage.tsx`, `frontend/src/components/useTheme.ts`, `frontend/src/main.tsx`
 
+### repository root
+
+- `.trivyignore.yaml`: Scopes Trivy's one accepted false positive (gcp-service-account rule in the vendored anthropic package); read by the docker-build job, guarded by tests/smoke/test_deploy_config_smoke.py.
+
 ### scripts
 
 - `scripts/create_user.py`: Create a dashboard user (asks for the password at a hidden prompt).
@@ -232,6 +233,8 @@ tests -> ml  (30)
   - uses: `src/vigilia/domain/alerts/__init__.py`, `src/vigilia/domain/alerts/rules.py`, `src/vigilia/infra/db/alerts_repo.py`, `src/vigilia/infra/db/config.py`, `src/vigilia/infra/db/migrate.py`
 - `scripts/sync_ledger_to_memgraph.py`: Runs the resumable Postgres ledger sync with a configurable hot window.
   - uses: `src/vigilia/domain/graph/ledger.py`, `src/vigilia/infra/db/config.py`, `src/vigilia/infra/graph/ledger_sync.py`
+- `scripts/vigilia_desktop.pyw`: What the Vigilia shortcut runs (pythonw, no console): puts src on the path and opens the desktop app.
+  - uses: `src/vigilia/desktop/window.py`
 
 ### src/vigilia
 
@@ -303,6 +306,20 @@ tests -> ml  (30)
 - `src/vigilia/api/v1/security.py`: Who is calling, and may they: the session cookie and permission checks.
   - uses: `src/vigilia/domain/audit/__init__.py`, `src/vigilia/domain/auth/__init__.py`, `src/vigilia/infra/db/__init__.py`
   - used by: `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/routers/analytics.py`, `src/vigilia/api/v1/routers/audit.py`, `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/api/v1/routers/governance.py`, `src/vigilia/api/v1/routers/graph.py`, `src/vigilia/api/v1/routers/ingest.py`, `src/vigilia/api/v1/routers/investigators.py`, `src/vigilia/api/v1/routers/ledger.py`, `tests/integration/test_mfa_sso_postgres.py`, `tests/integration/test_sso_dex_integration.py`
+
+### src/vigilia/desktop
+
+- `src/vigilia/desktop/__init__.py`: Desktop app package: runs the whole demo stack behind one native window.
+- `src/vigilia/desktop/__main__.py`: `python -m vigilia.desktop` entry point.
+  - uses: `src/vigilia/desktop/window.py`
+- `src/vigilia/desktop/config.py`: Launch settings (ports, compose project, skips) from the command line, plus the env handed to child processes.
+  - used by: `src/vigilia/desktop/stack.py`, `src/vigilia/desktop/window.py`
+- `src/vigilia/desktop/stack.py`: Starts Docker services, migrations, data, detector, API and Vite in order; stops what it started.
+  - uses: `src/vigilia/desktop/config.py`
+  - used by: `src/vigilia/desktop/window.py`
+- `src/vigilia/desktop/window.py`: pywebview window: loading page with progress, then the dashboard; closing it stops the stack.
+  - uses: `src/vigilia/desktop/config.py`, `src/vigilia/desktop/stack.py`
+  - used by: `scripts/vigilia_desktop.pyw`, `src/vigilia/desktop/__main__.py`
 
 ### src/vigilia/domain
 

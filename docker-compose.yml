@@ -7,8 +7,8 @@ services:
     # requires it to be present, otherwise it refuses to start querying.
     image: memgraph/memgraph-mage:3.14.0
     ports:
-      - "7687:7687"  # bolt — driver connections
-      - "7444:7444"  # memgraph logging/monitoring endpoint
+      - "${VIGILIA_BOLT_PORT:-7687}:7687"  # bolt — driver connections
+      - "${VIGILIA_MG_LOG_PORT:-7444}:7444"  # memgraph logging/monitoring endpoint
     volumes:
       - memgraph_data:/var/lib/memgraph
       # Sharded CSVs for LOAD CSV-based bulk-load benchmarking — Memgraph's
@@ -43,7 +43,7 @@ services:
       POSTGRES_PASSWORD: vigilia
       POSTGRES_DB: vigilia
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:${VIGILIA_PG_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
