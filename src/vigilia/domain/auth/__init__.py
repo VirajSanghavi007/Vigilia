@@ -22,6 +22,8 @@ if TYPE_CHECKING:
 
 LEDGER_READ = "ledger:read"
 AUDIT_READ = "audit:read"
+ALERTS_READ = "alerts:read"
+ALERTS_WRITE = "alerts:write"
 
 # A session ends after 15 minutes without a request, and after 12 hours
 # however active it is (one working day; then sign in again).

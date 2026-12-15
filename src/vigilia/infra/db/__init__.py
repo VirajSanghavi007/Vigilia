@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 
+from .alerts_repo import PostgresAlertRepository
 from .audit_repo import PostgresAuditLog
 from .auth_repo import PostgresAuthStore
 from .config import database_url
@@ -15,6 +16,7 @@ __all__ = [
     "PostgresAuditLog",
     "PostgresAuthStore",
     "PostgresLedgerReader",
+    "get_alert_repository",
     "get_audit_log",
     "get_auth_store",
     "get_ledger_reader",
@@ -41,3 +43,8 @@ def get_auth_store() -> PostgresAuthStore:
 @lru_cache
 def get_audit_log() -> PostgresAuditLog:
     return PostgresAuditLog(_write_pool())
+
+
+@lru_cache
+def get_alert_repository() -> PostgresAlertRepository:
+    return PostgresAlertRepository(_write_pool())
