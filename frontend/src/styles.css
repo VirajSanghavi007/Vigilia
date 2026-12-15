@@ -141,6 +141,7 @@ button.link { border: 0; background: none; padding: 0; cursor: pointer; }
 .delta { font-size: 11px; font-weight: 600; }
 .delta.good { color: var(--good); }
 .delta.bad { color: var(--bad); }
+.delta.neutral { color: var(--muted); }
 .kpi-sub { font-size: 10px; color: var(--muted); }
 
 /* Grids */
@@ -706,3 +707,11 @@ tr.clickable:hover td { background: var(--surface-2); }
 .auth-card .btn.primary { justify-content: center; }
 .user-signout { background: none; border: 0; color: var(--side-muted); cursor: pointer; padding: 4px; border-radius: 6px; display: grid; place-items: center; }
 .user-signout:hover { color: #fff; background: #1f3340; }
+
+/* Global ledger ID search and the freshness indicator in the header */
+.global-search { position: relative; }
+.global-search input { width: 220px; }
+.search-pop { position: absolute; top: calc(100% + 6px); left: 0; min-width: 280px; z-index: 30; }
+.search-pop a { color: var(--text); }
+.icon-btn.tiny { width: 22px; height: 22px; margin-left: 6px; border-radius: 6px; color: var(--muted); cursor: pointer; }
+.dot.red { background: var(--bad); }

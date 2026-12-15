@@ -7,10 +7,11 @@ export interface Kpi {
   id: string;
   label: string;
   value: string;
-  delta: number;
+  /** Change against the previous period; null when there is nothing to compare with. */
+  delta: number | null;
   deltaUnit: "%" | " pts";
-  /** Whether an increase is good (green) or bad (red) for this metric. */
-  higherIsBetter: boolean;
+  /** Whether an increase is good (green) or bad (red) for this metric; null for neither (grey). */
+  higherIsBetter: boolean | null;
   sub: string;
   icon: "volume" | "flag" | "alert" | "case" | "target";
 }

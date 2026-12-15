@@ -13,6 +13,7 @@ from fastapi import FastAPI
 
 from vigilia.api.middleware import SecurityHeadersMiddleware
 from vigilia.api.v1.routers.alerts import router as alerts_router
+from vigilia.api.v1.routers.analytics import router as analytics_router
 from vigilia.api.v1.routers.audit import router as audit_router
 from vigilia.api.v1.routers.auth import router as auth_router
 from vigilia.api.v1.routers.graph import router as graph_router
@@ -27,6 +28,7 @@ app.add_middleware(SecurityHeadersMiddleware)
 app.include_router(ingest_router)
 app.include_router(graph_router)
 app.include_router(ledger_router)
+app.include_router(analytics_router)
 app.include_router(auth_router)
 app.include_router(audit_router)
 app.include_router(alerts_router)

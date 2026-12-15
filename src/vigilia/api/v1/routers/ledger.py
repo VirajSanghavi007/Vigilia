@@ -51,6 +51,15 @@ def parse_search(q: str | None) -> int | None:
         raise InvalidLedgerQuery("Search takes a numeric transaction, account or customer ID") from exc
 
 
+def _blank_to_none(v: str | None) -> str | None:
+    return v.strip() if v and v.strip() else None
+
+
+def _country(v: str | None) -> str | None:
+    v = _blank_to_none(v)
+    return v.upper() if v else None
+
+
 def transaction_filter(
     start: datetime | None = None,
     end: datetime | None = None,
@@ -61,12 +70,15 @@ def transaction_filter(
     cross_border: bool | None = None,
     customer_id: int | None = None,
     q: str | None = Query(default=None, max_length=40),
+    unit: str | None = Query(default=None, max_length=20),
+    country: str | None = Query(default=None, max_length=4),
 ) -> TransactionFilter:
     try:
         return TransactionFilter(
             start=start, end=end, channels=tuple(channel), direction=direction,
             min_amount_cents=min_amount_cents, max_amount_cents=max_amount_cents,
             cross_border=cross_border, customer_id=customer_id, search_id=parse_search(q),
+            customer_type=_blank_to_none(unit), country=_country(country),
         )  # fmt: skip
     except InvalidLedgerQuery as exc:
         raise _http(exc) from exc
@@ -76,10 +88,19 @@ def customer_filter(
     customer_type: list[str] = Query(default=[]),  # noqa: B008
     risk_tier: list[str] = Query(default=[]),  # noqa: B008
     q: str | None = Query(default=None, max_length=40),
+    unit: str | None = Query(default=None, max_length=20),
+    country: str | None = Query(default=None, max_length=4),
 ) -> CustomerFilter:
+    # unit is the dashboard scope's customer type; it narrows customer_type.
+    types = tuple(customer_type)
+    scoped = _blank_to_none(unit)
     try:
+        if scoped is not None:
+            if types and scoped not in types:
+                raise InvalidLedgerQuery("unit and customer_type do not overlap")
+            types = (scoped,)
         return CustomerFilter(
-            customer_types=tuple(customer_type), risk_tiers=tuple(risk_tier), search_id=parse_search(q)
+            customer_types=types, risk_tiers=tuple(risk_tier), search_id=parse_search(q), country=_country(country)
         )
     except InvalidLedgerQuery as exc:
         raise _http(exc) from exc

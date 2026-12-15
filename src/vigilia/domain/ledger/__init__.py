@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import re
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from typing import Generic, Literal, Protocol, TypeVar
@@ -37,6 +38,12 @@ RISK_TIERS = ("low", "medium", "high")
 MAX_PAGE_SIZE = 200
 
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+_COUNTRY = re.compile(r"[A-Z]{2}")
+
+
+def check_country(country: str | None) -> None:
+    if country is not None and not _COUNTRY.fullmatch(country):
+        raise InvalidLedgerQuery("country must be a two-letter ISO code")
 
 
 class LedgerUnavailable(Exception):
@@ -124,8 +131,14 @@ class TransactionFilter:
     customer_id: int | None = None
     # One numeric ID matched against transaction, account and customer IDs.
     search_id: int | None = None
+    # Dashboard scope: the owning side's customer type and account country.
+    customer_type: str | None = None
+    country: str | None = None
 
     def __post_init__(self) -> None:
+        if self.customer_type is not None and self.customer_type not in CUSTOMER_TYPES:
+            raise InvalidLedgerQuery(f"Unknown customer type: {self.customer_type}")
+        check_country(self.country)
         for ts in (self.start, self.end):
             if ts is not None and ts.tzinfo is None:
                 raise InvalidLedgerQuery("Timestamps must be timezone-aware (UTC)")
@@ -194,8 +207,11 @@ class CustomerFilter:
     customer_types: tuple[str, ...] = ()
     risk_tiers: tuple[str, ...] = ()
     search_id: int | None = None
+    # Customers holding at least one account in this country.
+    country: str | None = None
 
     def __post_init__(self) -> None:
+        check_country(self.country)
         bad = sorted(set(self.customer_types) - set(CUSTOMER_TYPES))
         if bad:
             raise InvalidLedgerQuery(f"Unknown customer type(s): {', '.join(bad)}")

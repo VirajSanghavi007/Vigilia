@@ -957,6 +957,42 @@ filter would be slow again).
 Memgraph is not connected to this ledger yet (the combined write path is
 the next part of step 13b).
 
+## Step 13c: dashboard and analytics on the ledger
+
+**Setup:** the dev-7 ledger from step 13b in the same `postgres:16`
+container, requests through FastAPI's `TestClient` in one process, medians
+of repeated warm runs unless marked cold. The endpoints aggregate the
+ledger itself (scoped by date range, customer type and owning account's
+country), not the step 13b rollups, because the rollups have no unit or
+country column.
+
+**`GET /v1/dashboard`** (KPIs for the period and the previous one, volume by
+hour, jurisdiction hotspots):
+
+| Range | Unscoped | `unit=corporate` | `country=US` |
+|---|---|---|---|
+| `today` | 164 ms | 66 ms | 87 ms |
+| `7d` | 775 ms | 187 ms | 325 ms |
+| full month (`start`/`end`) | 2,980 ms cold, 1,117 ms warm | | |
+
+**`GET /v1/analytics/risk-trend`:** 26 to 202 ms across the same ranges.
+
+**Against the target:** `today` and every scoped `7d` call meet the 500 ms p50
+target; unscoped `7d` (775 ms) and the unscoped month (1.1 s warm, 3.0 s
+cold) miss it. The fix is a daily rollup keyed by unit and owning country
+(the same idea as `tx_daily_rollup`), not query tuning: the unscoped month
+reads every transaction of the month twice (period and previous period).
+
+**Caveats about the data, so the numbers are not over-read:**
+- dev-7 holds US jurisdictions only, so `country=US` is close to unscoped
+  and the jurisdiction panel has one row.
+- The last day, 2026-01-01, is partial: 1,648 transactions against 15,714 the
+  day before. `today` is that day, so its deltas against the previous day
+  (about -90%) describe the cut-off, not a real drop.
+- There are no `msb` customers, so `unit=msb` returns empty panels.
+- `mtd` on 2026-01-01 covers one day, the same as `today`, so the full-month
+  row above is a whole month picked with `start` and `end`, not `mtd`.
+
 ## Step 14.0.3: auth and audit trail
 
 **Setup:** the same `postgres:16` container, a scratch database migrated to

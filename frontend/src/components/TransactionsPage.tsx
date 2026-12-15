@@ -13,7 +13,7 @@ import { paths } from "../routes";
 import { ApiErrorNote, CursorPager, FilterChip, IdSearch, LEDGER_PAGE_SIZE, NotYet, notYetCard } from "./LedgerParts";
 import { Facts, MoreFilters, Note } from "./OpsParts";
 import { FilterSelect, StatCards, type StatCard } from "./QueueParts";
-import { useApi, useCursorPages, type Load } from "./useLedger";
+import { useApi, useCursorPages, useUrlSearch, type Load } from "./useLedger";
 
 const T = "Transaction monitoring";
 const NO_SCORES = "Risk scores come from the detection model, which is not built yet";
@@ -64,7 +64,7 @@ export function TransactionsPage() {
   const [channel, setChannel] = useState("All");
   const [direction, setDirection] = useState("All");
   const [corridor, setCorridor] = useState("All");
-  const [q, setQ] = useState("");
+  const [q, setQ] = useUrlSearch();
   const [order, setOrder] = useState<"newest" | "oldest">("newest");
   const [focusId, setFocusId] = useState<string | null>(null);
 

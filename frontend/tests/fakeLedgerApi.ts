@@ -148,10 +148,103 @@ function filterAudit(rows: AuditEvent[], p: URLSearchParams) {
 
 type State = { txs: LedgerTransaction[]; customers: LedgerCustomer[]; audit: AuditEvent[]; sessions: ActiveSession[] };
 
+// ---- analytics (/v1/dashboard, /v1/analytics/*, /v1/scope-options, /v1/search) ----
+// Computed from the fake's own transactions and customers with the API's
+// rules: periods are whole UTC days ending after the newest transaction day,
+// the owner's country is the origin country, the owner's tier comes from the
+// customer list (low when the customer is not in it).
+
+const DAY = 86_400_000;
+const UNIT_LABELS: Record<string, string> = { individual: "Retail banking", corporate: "Corporate banking", msb: "Payments & remittance" };
+const dayOf = (ts: string) => ts.slice(0, 10);
+const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
+
+function periodOf(range: string, last: string): { start: string; end: string } | null {
+  const end = addDays(last, 1);
+  if (range === "today") return { start: last, end };
+  if (range === "7d") return { start: addDays(last, -6), end };
+  if (range === "mtd") return { start: `${last.slice(0, 8)}01`, end };
+  return null;
+}
+
+function analyticsRoute(path: string, p: URLSearchParams, st: State): Reply | null {
+  const { txs, customers } = st;
+  const days = txs.map((x) => dayOf(x.ts)).sort();
+  const last = days.at(-1) ?? null;
+  if (path === "/v1/scope-options") {
+    const types = new Set(customers.map((c) => c.customer_type));
+    return { body: {
+      as_of: last,
+      countries: [...new Set(txs.map((x) => x.origin_country))].sort(),
+      units: Object.keys(UNIT_LABELS).filter((u) => types.has(u as never)).map((value) => ({ value, label: UNIT_LABELS[value] })),
+    } };
+  }
+  if (path === "/v1/search") {
+    const q = (p.get("q") ?? "").trim();
+    if (!/^-?\d{1,19}$/.test(q)) return { status: 400, body: { detail: "IDs only: type a transaction, account or customer ID." } };
+    const items = [
+      ...txs.filter((x) => x.tx_id === q).map((x) => ({ kind: "transaction", id: q, label: `Transaction ${q} (${x.channel})` })),
+      ...[...new Set(txs.map((x) => x.account_id))].filter((a) => a === q).map(() => ({ kind: "account", id: q, label: `Account ${q}` })),
+      ...customers.filter((c) => c.customer_id === q).map((c) => ({ kind: "customer", id: q, label: `Customer ${q} (${c.customer_type}, KYC ${c.risk_tier})` })),
+    ];
+    return { body: { items } };
+  }
+  if (!["/v1/dashboard", "/v1/analytics/risk-by-jurisdiction", "/v1/analytics/risk-trend"].includes(path)) return null;
+  if (!last) return { status: 404, body: { detail: "The ledger is empty: load data first." } };
+  const period = periodOf(p.get("range") ?? "today", last);
+  if (!period) return { status: 400, body: { detail: "Unknown range." } };
+  const unit = p.get("unit");
+  const country = p.get("country");
+  const tier = new Map(customers.map((c) => [c.customer_id, c.risk_tier]));
+  const scope = { period, unit, country };
+  const inScope = (per: { start: string; end: string }) => txs.filter((x) =>
+    dayOf(x.ts) >= per.start && dayOf(x.ts) < per.end
+    && (!unit || x.customer_type === unit) && (!country || x.origin_country === country));
+  const rows = inScope(period);
+  const kpis = (xs: LedgerTransaction[]) => ({
+    tx_count: xs.length,
+    volume_cents: xs.reduce((s, x) => s + x.amount_cents, 0),
+    cross_border_count: xs.filter((x) => x.cross_border).length,
+    active_customers: new Set(xs.map((x) => x.customer_id)).size,
+  });
+  const jurisdictions = [...new Set(rows.map((x) => x.origin_country))].map((c) => {
+    const xs = rows.filter((x) => x.origin_country === c);
+    const ids = [...new Set(xs.map((x) => x.customer_id))];
+    const high = ids.filter((id) => tier.get(id) === "high").length;
+    return { country: c, tx_count: xs.length, volume_cents: kpis(xs).volume_cents, customers: ids.length, high_risk_customers: high, high_risk_share: high / ids.length };
+  }).sort((a, b) => b.volume_cents - a.volume_cents);
+  if (path === "/v1/analytics/risk-by-jurisdiction") return { body: { as_of: last, scope, items: jurisdictions } };
+  if (path === "/v1/analytics/risk-trend") {
+    const points = [];
+    for (let d = period.start; d < period.end; d = addDays(d, 1)) {
+      const xs = rows.filter((x) => dayOf(x.ts) === d);
+      const sum = (t: string) => xs.filter((x) => (tier.get(x.customer_id) ?? "low") === t).reduce((s, x) => s + x.amount_cents, 0);
+      points.push({ day: d, high_cents: sum("high"), medium_cents: sum("medium"), low_cents: sum("low") });
+    }
+    const peak = points.reduce<(typeof points)[number] | null>((m, x) => (x.high_cents > (m?.high_cents ?? 0) ? x : m), null);
+    const first = points[0]?.high_cents ?? 0;
+    const lastHigh = points.at(-1)?.high_cents ?? 0;
+    return { body: { as_of: last, scope, points, summary: { peak_day: peak?.day ?? null, first_to_last_change: first ? (lastHigh - first) / first : null } } };
+  }
+  const n = Math.round((Date.parse(period.end) - Date.parse(period.start)) / DAY);
+  const previous = { start: addDays(period.start, -n), end: period.start };
+  return { body: {
+    as_of: last, scope, previous, kpis: kpis(rows), previous_kpis: kpis(inScope(previous)),
+    volume_by_hour: Array.from({ length: 24 }, (_, hour) => {
+      const xs = rows.filter((x) => Number(x.ts.slice(11, 13)) === hour);
+      return { hour, tx_count: xs.length, volume_cents: kpis(xs).volume_cents };
+    }),
+    jurisdictions,
+    unavailable: ["flagged_transactions", "high_risk_alerts", "open_cases", "false_positive_rate", "sla_breaches", "alert_severity", "typology_breakdown", "top_alerts"],
+  } };
+}
+
 function route(method: string, url: URL, st: State, body: unknown): Reply {
   const p = url.searchParams;
   const { txs, customers } = st;
   const path = url.pathname;
+  const analytics = analyticsRoute(path, p, st);
+  if (analytics) return analytics;
   if (path.startsWith("/v1/me/sessions/") && method === "DELETE") {
     const id = decodeURIComponent(path.slice("/v1/me/sessions/".length));
     const i = st.sessions.findIndex((x) => x.session_id === id);

@@ -6,6 +6,7 @@ from __future__ import annotations
 from functools import lru_cache
 
 from .alerts_repo import PostgresAlertRepository
+from .analytics_repo import PostgresLedgerAnalytics
 from .audit_repo import PostgresAuditLog
 from .auth_repo import PostgresAuthStore
 from .config import database_url
@@ -15,10 +16,12 @@ from .pool import WritePool
 __all__ = [
     "PostgresAuditLog",
     "PostgresAuthStore",
+    "PostgresLedgerAnalytics",
     "PostgresLedgerReader",
     "get_alert_repository",
     "get_audit_log",
     "get_auth_store",
+    "get_ledger_analytics",
     "get_ledger_reader",
 ]
 
@@ -26,6 +29,13 @@ __all__ = [
 @lru_cache
 def get_ledger_reader() -> PostgresLedgerReader:
     return PostgresLedgerReader(database_url())
+
+
+@lru_cache
+def get_ledger_analytics() -> PostgresLedgerAnalytics:
+    # Shares the ledger reader's read-only pool: same session settings, one
+    # set of connections for every ledger read.
+    return PostgresLedgerAnalytics(get_ledger_reader())
 
 
 @lru_cache

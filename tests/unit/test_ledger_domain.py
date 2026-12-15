@@ -159,3 +159,25 @@ def test_page_size_bounds(limit):
 @pytest.mark.parametrize("limit", [1, MAX_PAGE_SIZE])
 def test_page_size_ok(limit):
     assert check_page_size(limit) == limit
+
+
+class TestScopeFilters:
+    """unit/country from the dashboard scope narrow both ledger lists."""
+
+    def test_transaction_scope_ok(self):
+        f = TransactionFilter(customer_type="msb", country="US")
+        assert (f.customer_type, f.country) == ("msb", "US")
+
+    def test_transaction_unknown_customer_type(self):
+        with pytest.raises(InvalidLedgerQuery, match="Unknown customer type: bank"):
+            TransactionFilter(customer_type="bank")
+
+    @pytest.mark.parametrize("country", ["us", "USA", "U", "1A", ""])
+    def test_country_must_be_iso2_upper(self, country):
+        with pytest.raises(InvalidLedgerQuery, match="two-letter ISO code"):
+            TransactionFilter(country=country)
+        with pytest.raises(InvalidLedgerQuery, match="two-letter ISO code"):
+            CustomerFilter(country=country)
+
+    def test_customer_country_ok(self):
+        assert CustomerFilter(country="MX").country == "MX"

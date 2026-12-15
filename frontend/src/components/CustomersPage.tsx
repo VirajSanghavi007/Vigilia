@@ -12,7 +12,7 @@ import { paths } from "../routes";
 import { ApiErrorNote, CursorPager, IdSearch, LEDGER_PAGE_SIZE, NotYet, notYetCard } from "./LedgerParts";
 import { Distribution, Facts, Note } from "./OpsParts";
 import { FilterSelect, StatCards, type StatCard } from "./QueueParts";
-import { useApi, useCursorPages, type Load } from "./useLedger";
+import { useApi, useCursorPages, useUrlSearch, type Load } from "./useLedger";
 
 const C = "Customer risk directory";
 const TIER_COLOR: Record<RiskTier, string> = { high: "var(--critical)", medium: "var(--medium)", low: "var(--good)" };
@@ -48,7 +48,7 @@ function summaryCards(s: Load<CustomerSummary>): StatCard[] {
 export function CustomersPage() {
   const [tier, setTier] = useState("All");
   const [type, setType] = useState("All");
-  const [q, setQ] = useState("");
+  const [q, setQ] = useUrlSearch();
   const [focusId, setFocusId] = useState<string | null>(null);
 
   const query = toCustomerQuery({ tier, type, q });
