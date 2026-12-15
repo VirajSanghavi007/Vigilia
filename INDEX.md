@@ -17,7 +17,7 @@ scripts -> ml  (3)
 tests -> api  (12)
 tests -> domain  (17)
 tests -> infra  (26)
-tests -> ml  (13)
+tests -> ml  (25)
 ```
 
 ## Files
@@ -446,38 +446,39 @@ tests -> ml  (13)
   - used by: `src/vigilia/ml/registry/__init__.py`
 - `src/vigilia/ml/synthetic/__init__.py`: Synthetic bank-transaction data generator (design: docs/SYNTHETIC_DATA.md).
   - uses: `src/vigilia/ml/synthetic/config.py`
+  - used by: `tests/unit/test_synthetic_parts.py`
 - `src/vigilia/ml/synthetic/amounts.py`: Amount sampling and rounding habits.
-  - used by: `src/vigilia/ml/synthetic/behaviour.py`, `src/vigilia/ml/synthetic/typologies.py`
+  - used by: `src/vigilia/ml/synthetic/behaviour.py`, `src/vigilia/ml/synthetic/typologies.py`, `tests/unit/test_synthetic_parts.py`
 - `src/vigilia/ml/synthetic/behaviour.py`: Normal (licit) behaviour, simulated per customer, one shard at a time.
   - uses: `src/vigilia/ml/synthetic/amounts.py`, `src/vigilia/ml/synthetic/timeline.py`, `src/vigilia/ml/synthetic/world.py`
-  - used by: `src/vigilia/ml/synthetic/generate.py`
+  - used by: `src/vigilia/ml/synthetic/generate.py`, `tests/unit/test_synthetic_parts.py`
 - `src/vigilia/ml/synthetic/config.py`: Generator configuration: size presets and dataset-level settings.
-  - used by: `scripts/generate_bank_data.py`, `src/vigilia/ml/synthetic/__init__.py`, `src/vigilia/ml/synthetic/generate.py`, `src/vigilia/ml/synthetic/world.py`, `tests/integration/test_transaction_gnn_integration.py`, `tests/unit/test_benchmark_gnn.py`
+  - used by: `scripts/generate_bank_data.py`, `src/vigilia/ml/synthetic/__init__.py`, `src/vigilia/ml/synthetic/generate.py`, `src/vigilia/ml/synthetic/world.py`, `tests/integration/test_transaction_gnn_integration.py`, `tests/smoke/test_synthetic_generator_smoke.py`, `tests/unit/test_benchmark_gnn.py`, `tests/unit/test_synthetic_parts.py`
 - `src/vigilia/ml/synthetic/generate.py`: End-to-end generation: world, normal shards (in parallel), patterns,.
   - uses: `src/vigilia/ml/synthetic/behaviour.py`, `src/vigilia/ml/synthetic/config.py`, `src/vigilia/ml/synthetic/labels.py`, `src/vigilia/ml/synthetic/timeline.py`, `src/vigilia/ml/synthetic/typologies.py`, `src/vigilia/ml/synthetic/world.py`
-  - used by: `scripts/generate_bank_data.py`, `tests/integration/test_transaction_gnn_integration.py`
+  - used by: `scripts/generate_bank_data.py`, `tests/integration/test_transaction_gnn_integration.py`, `tests/smoke/test_synthetic_generator_smoke.py`
 - `src/vigilia/ml/synthetic/ids.py`: Seeding and identifiers.
 - `src/vigilia/ml/synthetic/labels.py`: The investigated-label view: what a bank's AML team would actually know.
   - uses: `src/vigilia/ml/synthetic/timeline.py`, `src/vigilia/ml/synthetic/world.py`
   - used by: `src/vigilia/ml/synthetic/generate.py`
 - `src/vigilia/ml/synthetic/timeline.py`: Simulation calendar, business days and time-of-day profiles.
-  - used by: `src/vigilia/ml/graph/temporal.py`, `src/vigilia/ml/synthetic/behaviour.py`, `src/vigilia/ml/synthetic/generate.py`, `src/vigilia/ml/synthetic/labels.py`, `src/vigilia/ml/synthetic/typologies.py`, `src/vigilia/ml/synthetic/world.py`
-- `src/vigilia/ml/synthetic/typologies.py`: Laundering typologies, injected into the simulated world after normal behaviour.
+  - used by: `src/vigilia/ml/graph/temporal.py`, `src/vigilia/ml/synthetic/behaviour.py`, `src/vigilia/ml/synthetic/generate.py`, `src/vigilia/ml/synthetic/labels.py`, `src/vigilia/ml/synthetic/typologies.py`, `src/vigilia/ml/synthetic/world.py`, `tests/unit/test_synthetic_parts.py`
+- `src/vigilia/ml/synthetic/typologies.py`: Builds laundering patterns and places them throughout the simulated settlement calendar.
   - uses: `src/vigilia/ml/synthetic/amounts.py`, `src/vigilia/ml/synthetic/timeline.py`, `src/vigilia/ml/synthetic/world.py`
-  - used by: `src/vigilia/ml/synthetic/generate.py`, `src/vigilia/ml/synthetic/validate.py`
+  - used by: `src/vigilia/ml/synthetic/generate.py`, `src/vigilia/ml/synthetic/validate.py`, `tests/unit/test_synthetic_parts.py`
 - `src/vigilia/ml/synthetic/validate.py`: Checks a generated dataset before anyone trains on it.
   - uses: `src/vigilia/ml/synthetic/typologies.py`
-  - used by: `scripts/generate_bank_data.py`
+  - used by: `scripts/generate_bank_data.py`, `tests/smoke/test_synthetic_generator_smoke.py`, `tests/unit/test_synthetic_parts.py`
 - `src/vigilia/ml/synthetic/world.py`: The simulated bank: customers, their accounts, branches and external pools.
   - uses: `src/vigilia/ml/synthetic/config.py`, `src/vigilia/ml/synthetic/timeline.py`
-  - used by: `src/vigilia/ml/synthetic/behaviour.py`, `src/vigilia/ml/synthetic/generate.py`, `src/vigilia/ml/synthetic/labels.py`, `src/vigilia/ml/synthetic/typologies.py`
+  - used by: `src/vigilia/ml/synthetic/behaviour.py`, `src/vigilia/ml/synthetic/generate.py`, `src/vigilia/ml/synthetic/labels.py`, `src/vigilia/ml/synthetic/typologies.py`, `tests/unit/test_synthetic_parts.py`
 - `src/vigilia/ml/training/__init__.py`: Empty package initialization file for the ML training module.
 - `src/vigilia/ml/training/benchmark_gnn.py`: Benchmarks bounded synthetic datasets, reports generator leakage and publishes models through the registry.
   - uses: `src/vigilia/ml/graph/temporal.py`, `src/vigilia/ml/registry/__init__.py`, `src/vigilia/ml/training/transaction_evaluation.py`, `src/vigilia/ml/training/transaction_gnn.py`
   - used by: `tests/integration/test_transaction_gnn_integration.py`
-- `src/vigilia/ml/training/transaction_evaluation.py`: Replays domain rules and measures ranking under a fixed alert budget.
+- `src/vigilia/ml/training/transaction_evaluation.py`: Replays domain rules and computes PR-AUC, ROC-AUC and recall under a fixed alert budget.
   - uses: `src/vigilia/domain/alerts/__init__.py`, `src/vigilia/domain/alerts/rules.py`
-  - used by: `src/vigilia/ml/training/benchmark_gnn.py`, `tests/unit/test_transaction_gnn.py`
+  - used by: `src/vigilia/ml/training/benchmark_gnn.py`, `tests/smoke/test_transaction_gnn_smoke.py`, `tests/unit/test_transaction_gnn.py`
 - `src/vigilia/ml/training/transaction_gnn.py`: Fits transaction GNNs with optional masked pretraining and resumable checkpoints.
   - uses: `src/vigilia/ml/graph/temporal.py`, `src/vigilia/ml/models/transaction_gnn.py`
   - used by: `src/vigilia/ml/training/benchmark_gnn.py`, `tests/unit/test_transaction_gnn.py`
@@ -503,7 +504,7 @@ tests -> ml  (13)
   - uses: `src/vigilia/api/main.py`, `src/vigilia/api/v1/routers/__init__.py`, `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/api/v1/security.py`, `src/vigilia/domain/audit/__init__.py`, `src/vigilia/domain/auth/__init__.py`, `src/vigilia/domain/auth/factors.py`, `src/vigilia/infra/db/__init__.py`, `src/vigilia/infra/db/config.py`, `src/vigilia/infra/db/migrate.py`, `src/vigilia/infra/db/pool.py`, `src/vigilia/infra/login_attempts.py`, `src/vigilia/infra/passwords.py`
 - `tests/integration/test_sso_dex_integration.py`: Verifies Dex password login and Vigilia session creation through OIDC in disposable Postgres databases.
   - uses: `src/vigilia/api/v1/routers/__init__.py`, `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/api/v1/security.py`, `src/vigilia/infra/auth_crypto.py`, `src/vigilia/infra/db/config.py`, `src/vigilia/infra/db/migrate.py`, `src/vigilia/infra/db/pool.py`
-- `tests/integration/test_transaction_gnn_integration.py`: Benchmarks a generated dataset and verifies registry and checkpoint round trips.
+- `tests/integration/test_transaction_gnn_integration.py`: Checks fraud coverage on a generated dataset and benchmarks it through registry and checkpoint round trips.
   - uses: `src/vigilia/ml/graph/temporal.py`, `src/vigilia/ml/models/transaction_gnn.py`, `src/vigilia/ml/registry/__init__.py`, `src/vigilia/ml/synthetic/config.py`, `src/vigilia/ml/synthetic/generate.py`, `src/vigilia/ml/training/benchmark_gnn.py`
 
 ### tests/smoke
@@ -514,8 +515,10 @@ tests -> ml  (13)
   - uses: `src/vigilia/domain/graph/ledger.py`
 - `tests/smoke/test_mfa_sso_smoke.py`: Exercises enrolment, sign-in and SSO through application routes and cookies.
   - uses: `src/vigilia/api/main.py`, `src/vigilia/api/v1/routers/__init__.py`, `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/domain/audit/__init__.py`, `src/vigilia/domain/auth/factors.py`
-- `tests/smoke/test_transaction_gnn_smoke.py`: Starts the benchmark CLI and exercises a causal graph forward pass and optimizer update.
-  - uses: `src/vigilia/ml/models/transaction_gnn.py`
+- `tests/smoke/test_synthetic_generator_smoke.py`: Generates and validates a tiny Parquet dataset with illicit transactions in every simulated month.
+  - uses: `src/vigilia/ml/synthetic/config.py`, `src/vigilia/ml/synthetic/generate.py`, `src/vigilia/ml/synthetic/validate.py`
+- `tests/smoke/test_transaction_gnn_smoke.py`: Starts the benchmark CLI, scores a tiny split and exercises a causal graph training step.
+  - uses: `src/vigilia/ml/models/transaction_gnn.py`, `src/vigilia/ml/training/transaction_evaluation.py`
 
 ### tests/unit
 
@@ -529,6 +532,8 @@ tests -> ml  (13)
   - uses: `src/vigilia/domain/graph/query.py`, `src/vigilia/infra/graph/__init__.py`, `src/vigilia/infra/graph/ledger_sync.py`
 - `tests/unit/test_oidc.py`: Checks OIDC configuration, PKCE and signed ID token validation.
   - uses: `src/vigilia/infra/auth_crypto.py`, `src/vigilia/infra/oidc.py`
+- `tests/unit/test_synthetic_parts.py`: Checks synthetic generator components, including monthly fraud placement and schedule constraints.
+  - uses: `src/vigilia/ml/synthetic/__init__.py`, `src/vigilia/ml/synthetic/amounts.py`, `src/vigilia/ml/synthetic/behaviour.py`, `src/vigilia/ml/synthetic/config.py`, `src/vigilia/ml/synthetic/timeline.py`, `src/vigilia/ml/synthetic/typologies.py`, `src/vigilia/ml/synthetic/validate.py`, `src/vigilia/ml/synthetic/world.py`
 - `tests/unit/test_temporal_transaction_graph.py`: Checks causal graph edges, feature scaling, temporal splits and input hashing.
   - uses: `src/vigilia/ml/graph/__init__.py`, `src/vigilia/ml/graph/temporal.py`
 - `tests/unit/test_totp.py`: Checks TOTP against RFC vectors, the accepted clock window and setup URI generation.

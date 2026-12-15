@@ -12,21 +12,22 @@ if TYPE_CHECKING:
     import pandas as pd
 
 
-def alert_metrics(truth: np.ndarray, scores: np.ndarray, budget: int, *, abstain: bool = False) -> dict[str, float]:
-    from sklearn.metrics import average_precision_score
+def alert_metrics(
+    truth: np.ndarray, scores: np.ndarray, budget: int, *, abstain: bool = False,
+) -> dict[str, float | None]:
+    from sklearn.metrics import average_precision_score, roc_auc_score
 
     if not len(truth) or truth.shape != scores.shape or budget < 1 or not np.isfinite(scores).all():
         raise ValueError("Expected aligned nonempty truth and finite scores with a positive alert budget")
     positives = int(truth.sum())
-    if not positives:
-        raise ValueError("The evaluation period contains no ground-truth positives")
     rank = np.argsort(-scores, kind="stable")
     if abstain:
         rank = rank[scores[rank] > 0]
     selected = rank[:budget]
     return {
-        "pr_auc": float(average_precision_score(truth, scores)),
-        "recall_at_budget": float(truth[selected].sum() / positives),
+        "pr_auc": float(average_precision_score(truth, scores)) if positives else None,
+        "roc_auc": float(roc_auc_score(truth, scores)) if 0 < positives < len(truth) else None,
+        "recall_at_budget": float(truth[selected].sum() / positives) if positives else None,
         "alerts": float(len(selected)),
     }
 

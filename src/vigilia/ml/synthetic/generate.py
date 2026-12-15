@@ -46,7 +46,7 @@ from .timeline import CHANNELS
 from .typologies import inject_patterns
 from .world import World, build_world
 
-GENERATOR_VERSION = "1.2.0"
+GENERATOR_VERSION = "1.3.0"
 TX_COLUMNS = ("tx_id", "ts", "src", "dst", "cents", "channel")
 
 Progress = Callable[[str], None]

@@ -597,6 +597,43 @@ class PatternFactory:
         return getattr(self, typ)(rng)
 
 
+def _spread_patterns(world: World, patterns: list[_Pattern], seed: int) -> None:
+    if not patterns:
+        return
+    cal = world.cal
+    rng = ids.rng_for(seed, STREAM_PATTERNS, 2)
+    allowed = np.array([cal.allowed_days(ch) for ch in range(len(CHANNELS))])
+    months = len(cal.month_start)
+    totals = np.zeros(months, dtype=np.int64)
+    starts = np.zeros(months, dtype=np.int64)
+    start_weight = (sum(len(pattern.rows) for pattern in patterns) / len(patterns)) ** 2
+    durations = [max(row[0] for row in p.rows) - min(row[0] for row in p.rows) for p in patterns]
+    for index in np.argsort(-np.asarray(durations), kind="stable"):
+        pattern = patterns[index]
+        timestamps = np.array([row[0] for row in pattern.rows])
+        channels = np.array([row[4] for row in pattern.rows])
+        days = (timestamps - cal.day0_utc) // 86400
+        first, last = int(days.min()), int(days.max())
+        opens = max(0, int(world.onboard_day[pattern.actors].max()))
+        closes = min(cal.n_days, int(world.close_day[pattern.actors].min()))
+        shifts = 7 * np.arange(-((first - opens) // 7), (closes - 1 - last) // 7 + 1, dtype=np.int64)
+        shifted_days = days + shifts[:, None]
+        valid = allowed[channels, shifted_days].all(axis=1)
+        shifts, shifted_days = shifts[valid], shifted_days[valid]
+        if not len(shifts):
+            shifts, shifted_days = np.array([0]), days[None, :]
+        counts = np.zeros((len(shifts), months), dtype=np.int64)
+        np.add.at(counts, (np.arange(len(shifts))[:, None], cal.month[shifted_days]), 1)
+        start_months = cal.month[shifted_days.min(axis=1)]
+        row_cost = (counts * (2 * totals + counts)).sum(axis=1)
+        cost = row_cost + 2 * start_weight * starts[start_months]
+        choice = int(rng.choice(np.flatnonzero(cost == cost.min())))
+        totals += counts[choice]
+        starts[start_months[choice]] += 1
+        seconds = int(shifts[choice]) * 86400
+        pattern.rows = [(ts + seconds, *rest) for ts, *rest in pattern.rows]
+
+
 def inject_patterns(world: World, seed: int, n_normal: int) -> dict:
     """Generate laundering patterns until illicit transactions reach the
     configured share of all transactions. Returns transaction columns (with
@@ -604,21 +641,24 @@ def inject_patterns(world: World, seed: int, n_normal: int) -> dict:
     rate = world.cfg.illicit_rate
     target = int(round(rate * n_normal / (1.0 - rate)))
     fac = PatternFactory(world, seed)
-    rows, pat_rows = [], []
+    patterns = []
     k, n_tx = 0, 0
     while n_tx < target and k < 50 * max(target, 1):
         p = fac.make(k)
         k += 1
         if p is None or not p.rows:
             continue
-        pid = len(pat_rows)
+        patterns.append(p)
+        n_tx += len(p.rows)
+    _spread_patterns(world, patterns, seed)
+    rows, pat_rows = [], []
+    for pid, p in enumerate(patterns):
         for r in p.rows:
             rows.append((*r, pid, p.typology))
         ts = [r[0] for r in p.rows]
         pat_rows.append({"pattern_index": pid, "typology": p.typology, "n_tx": len(p.rows),
                          "start_ts": min(ts), "end_ts": max(ts),
                          "actors": world.customer_ids(np.array(p.actors, dtype=np.int64)).tolist()})
-        n_tx += len(p.rows)
     return _finish(world, fac, rows, pat_rows)
 
 

@@ -4,12 +4,16 @@ No world is built and nothing is written to disk."""
 
 from __future__ import annotations
 
+from datetime import date
+from types import SimpleNamespace
+from unittest.mock import Mock
+
 import numpy as np
 import pandas as pd
 import pytest
 
 from vigilia.ml.synthetic import amounts, config, typologies, validate
-from vigilia.ml.synthetic.timeline import CH
+from vigilia.ml.synthetic.timeline import CH, build_calendar
 from vigilia.ml.synthetic.typologies import (
     MAX_PIECES,
     PIECE,
@@ -360,6 +364,39 @@ def test_pick_alive_counts_each_use(tiny_ctx):
     f = PatternFactory(tiny_ctx.world, 5)
     (who,), _ = f.pick_alive(np.random.default_rng(1), np.asarray(f.mules), 30)
     assert f.uses[who] == 1 and f.uses.sum() == 1
+
+
+def test_injection_spreads_illicit_transactions_and_pattern_starts_over_every_month(monkeypatch):
+    from vigilia.ml.synthetic.world import build_world
+
+    world = build_world(config.get_preset("gnn-dev"), seed=7)
+    finish = Mock(side_effect=lambda world, factory, rows, patterns: (rows, patterns))
+    monkeypatch.setattr(typologies, "_finish", finish)
+    rows, patterns = typologies.inject_patterns(world, seed=7, n_normal=425_067)
+
+    months = np.arange("2024-01", "2025-01", dtype="datetime64[M]")
+    for timestamps in ([row[0] for row in rows], [pattern["start_ts"] for pattern in patterns]):
+        actual = np.array(timestamps, dtype="datetime64[s]").astype("datetime64[M]")
+        counts = np.array([(actual == month).sum() for month in months])
+        assert counts.min() >= counts.mean() / 3
+    assert len(rows) == 2_176
+
+
+def test_spreading_preserves_pattern_rows_and_respects_actor_and_channel_windows():
+    cal = build_calendar(date(2024, 1, 1), 3)
+    world = SimpleNamespace(cal=cal, onboard_day=np.array([29]), close_day=np.array([43]))
+    channel = CH["ach"]
+    first = int(cal.to_ts(29, 6 * 3600))
+    last = int(cal.to_ts(30, 7 * 3600))
+    rows = [(first, 1, 2, 10_000, channel, "in"), (last, 2, 3, 9_000, channel, "out")]
+    patterns = [_Pattern("pass_through", [0], list(rows)) for _ in range(2)]
+
+    typologies._spread_patterns(world, patterns, seed=0)
+
+    assert {p.rows[0][0] for p in patterns} == {first, first + 7 * 86400}
+    for pattern in patterns:
+        shift = pattern.rows[0][0] - first
+        assert pattern.rows == [(ts + shift, *rest) for ts, *rest in rows]
 
 
 # ---- everyday counterparty flows (behaviour) ------------------------------------------------

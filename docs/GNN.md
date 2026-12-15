@@ -16,23 +16,40 @@ Use a two-layer directed mean-aggregation network with separate self and predece
 
 Use fixed training settings and report validation and test results against synthetic ground truth on every transaction in each period. Compare to XGBoost trained on the same investigated labels and transaction features, and the existing domain rules replayed chronologically. Assign rule findings to the triggering transaction, with the maximum score across rules and zero for no finding. Retrospective assignment to earlier evidence transactions would use future information.
 
-Report PR-AUC as average precision and recall at a maximum of 100 transactions per split, with deterministic chronological tie-breaking. The rule baseline abstains on zero scores, so it can use fewer than 100 slots. Include prevalence as the no-skill average precision reference. Use the held-out test as a single check of the fixed configuration. Accounts and activity patterns can span time boundaries, as they would in a rolling deployment. Registry artifacts capture the Git revision, the inputs used for training and the feature schema. The generator's known leakage-gate failure makes the comparison exploratory and limits conclusions about real-world performance.
+Report PR-AUC as average precision, ROC-AUC, and recall at a maximum of 100 transactions per split, with deterministic chronological tie-breaking. A split with one class has a null ROC-AUC. A split with zero positives also has null PR-AUC and recall. The rule baseline abstains on zero scores, so it can use fewer than 100 slots. Include prevalence as the no-skill average precision reference. Use the held-out test as a single check of the fixed configuration. Accounts and activity patterns can span time boundaries, as they would in a rolling deployment. Registry artifacts capture the Git revision, the inputs used for training and the feature schema. Use the leakage-gate result to qualify conclusions about real-world performance.
 
 ## Reproduction and results
 
-Run from the worktree root using PowerShell and an environment with the existing ML extra and XGBoost from the research environment. The `gnn-dev` preset simulates 800 customers over 12 months with a 0.5% illicit rate (retuned 2026-12-15 from 300 customers and 1%, which failed the leakage gate on two of three seeds because a few illicit accounts dominated the attribute distributions; the new setting passes on seeds 7, 11, 23, 31 and 47). The seed-7 simulation produces 427,243 transactions, 2,176 of them illicit. The benchmark accepts synthetic datasets with 1 to 500,000 transactions. These commands use CPU Torch, eight epochs per phase and hidden width 24.
+Run from the worktree root using PowerShell and an environment with the existing ML extra and XGBoost from the research environment. The `gnn-dev` preset simulates 800 customers over 12 months with a 0.5% illicit rate. With generator 1.2.0, this preset passed the leakage gate on seeds 7, 11, 23, 31 and 47. The benchmark accepts synthetic datasets with 1 to 500,000 transactions. These commands use CPU Torch, eight epochs per phase and hidden width 24.
 
 The generator partitions by UTC month, so late local transactions at the end of December create a January 2025 file. The training prefix runs through July 2024, validation starts August 1, and the test window starts November 1.
 
 ```powershell
 $env:PYTHONPATH = 'src'
-& C:/Users/Viraj/venv/Scripts/python.exe scripts/generate_bank_data.py --preset gnn-dev --seed 7 --out data/synthetic/gnn-bounded-7 --workers 4 --training-cutoff 2024-08-01
-& C:/Users/Viraj/venv/Scripts/python.exe -m vigilia.ml.training.benchmark_gnn data/synthetic/gnn-bounded-7 --output data/gnn/bounded-7.json --run-id bounded-7 --threads 4
+& C:/Users/Viraj/venv/Scripts/python.exe scripts/generate_bank_data.py --preset gnn-dev --seed 7 --out data/synthetic/gnn-timing-7 --workers 4 --training-cutoff 2024-08-01
+& C:/Users/Viraj/venv/Scripts/python.exe -m vigilia.ml.training.benchmark_gnn data/synthetic/gnn-timing-7 --output data/gnn/timing-7.json --run-id timing-7 --threads 4
 ```
 
 A generator exit code of 2 means it wrote the dataset and a failing validation report. The benchmark still runs and copies the leakage section of `reports/validation.json` into `leakage_gate` in its results JSON. The field is `null` when the report is absent or the gate was skipped. Repeating the same benchmark command resumes completed training epochs.
 
-Results with generator 1.2.0 and the retuned preset (2026-12-15, CPU, eight epochs per phase, hidden width 24). PR-AUC, with the split's positive rate in brackets as the random baseline; recall at a budget of 100 alerts.
+### Generator 1.3.0 results
+
+Each model cell uses PR-AUC / ROC-AUC / recall at 100. Record the split's positive count and prevalence alongside the scores.
+
+| Seed | Split | Positives | Prevalence | Supervised GNN | Masked-pretrained GNN | XGBoost | Domain rules |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 7 | validation | 452 | 0.0041 | 0.0066 / 0.651 / 0.000 | 0.0055 / 0.586 / 0.000 | 0.0118 / 0.556 / 0.029 | 0.0060 / 0.578 / 0.000 |
+| 7 | test | 371 | 0.0051 | 0.0086 / 0.656 / 0.000 | 0.0067 / 0.593 / 0.000 | 0.0117 / 0.658 / 0.013 | 0.0091 / 0.591 / 0.000 |
+| 11 | validation | 526 | 0.0048 | 0.0097 / 0.538 / 0.015 | 0.0077 / 0.522 / 0.000 | 0.0073 / 0.553 / 0.004 | 0.0079 / 0.573 / 0.000 |
+| 11 | test | 396 | 0.0054 | 0.0060 / 0.494 / 0.000 | 0.0094 / 0.465 / 0.018 | 0.0066 / 0.508 / 0.003 | 0.0066 / 0.537 / 0.000 |
+| 23 | validation | 498 | 0.0046 | 0.0083 / 0.556 / 0.006 | 0.0076 / 0.540 / 0.010 | 0.0064 / 0.532 / 0.000 | 0.0086 / 0.585 / 0.002 |
+| 23 | test | 364 | 0.0050 | 0.0079 / 0.454 / 0.011 | 0.0065 / 0.483 / 0.000 | 0.0058 / 0.489 / 0.000 | 0.0086 / 0.590 / 0.000 |
+
+Reading (2026-12-15): with fraud now spread across the year, each test window holds 364 to 396 positives, so these numbers are no longer noise from a starved window. They are still close to random: ROC-AUC 0.45 to 0.66 for every model, and no model wins on every seed (XGBoost and the supervised GNN lead on seed 7, the rules on seeds 11 and 23). Masked pretraining does not beat the supervised GNN consistently. The training snapshot has only 247 to 647 labelled positives, because labels come from simulated investigations before the cutoff (22% labelled share, 60% discovery, 3% noise); that is the most likely limit, followed by model size (eight epochs, width 24, CPU).
+
+### Generator 1.2.0 results
+
+Historical results with the retuned preset (2026-12-15, CPU, eight epochs per phase, hidden width 24). Model cells use PR-AUC / recall at 100.
 
 | Seed | Split (positives, prevalence) | Supervised GNN | Masked-pretrained GNN | XGBoost | Domain rules |
 | --- | --- | --- | --- | --- | --- |

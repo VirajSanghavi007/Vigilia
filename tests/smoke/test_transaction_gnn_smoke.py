@@ -1,6 +1,7 @@
 import subprocess
 import sys
 
+import numpy as np
 import pytest
 
 
@@ -12,6 +13,14 @@ def test_benchmark_cli_starts():
     )
     assert "Benchmark causal transaction GNNs" in run.stdout
     assert "--output" in run.stdout
+
+
+def test_alert_metrics_scores_a_tiny_split():
+    pytest.importorskip("sklearn")
+    from vigilia.ml.training.transaction_evaluation import alert_metrics
+
+    result = alert_metrics(np.array([0, 1, 0, 1]), np.array([0.1, 0.9, 0.8, 0.7]), 1)
+    assert result == pytest.approx({"pr_auc": 5 / 6, "roc_auc": 0.75, "recall_at_budget": 0.5, "alerts": 1})
 
 
 def test_transaction_gnn_forward_and_single_training_step():

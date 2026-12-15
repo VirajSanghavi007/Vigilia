@@ -30,6 +30,14 @@ def test_generated_bank_benchmark_registers_models_and_resumes(tmp_path, monkeyp
     assert matching and matching <= training_ids
     all_labels = pq.read_table(root / "labels" / "labels_investigated.parquet")["tx_id"].to_pylist()
     assert set(all_labels) - training_ids
+    truth = set(pq.read_table(root / "truth" / "labels_truth.parquet")["tx_id"].to_pylist())
+    monthly_counts = [
+        len(truth.intersection(pq.read_table(
+            root / "transactions" / f"2024-{month:02d}.parquet", columns=["tx_id"],
+        )["tx_id"].to_pylist()))
+        for month in range(1, 13)
+    ]
+    assert min(monthly_counts) >= sum(monthly_counts) / 36
 
     config = TrainingConfig(hidden=8, epochs=1, ssl_epochs=1)
     output = tmp_path / "results.json"
@@ -46,11 +54,14 @@ def test_generated_bank_benchmark_registers_models_and_resumes(tmp_path, monkeyp
         for metrics in split["models"].values():
             assert 0 <= metrics["recall_at_budget"] <= 1
             assert 0 < metrics["pr_auc"] <= 1
+            assert 0 <= metrics["roc_auc"] <= 1
             assert metrics["alerts"] <= 10
     registry = get_registry()
     for name, version in report["versions"].items():
         artifact = registry.get(name, version)
         assert artifact.metadata.training_data_hash == report["training_data_hash"]
+        for split, results in report["splits"].items():
+            assert artifact.metadata.metrics[f"{split}_roc_auc"] == results["models"][name]["roc_auc"]
         weights = registry.resolve_weights(artifact)
         if name == MODEL_NAMES[2]:
             xgboost.XGBClassifier().load_model(bytearray(Path(weights).read_bytes()))

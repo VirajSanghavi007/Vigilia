@@ -44,7 +44,7 @@ class ModelMetadata:
     git_sha: str
     run_id: str
     created_at: str  # ISO-8601 UTC
-    metrics: dict[str, float] = field(default_factory=dict)
+    metrics: dict[str, float | None] = field(default_factory=dict)
     training_data_hash: str | None = None
     feature_schema: dict[str, Any] = field(default_factory=dict)
     extra: dict[str, Any] = field(default_factory=dict)

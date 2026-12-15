@@ -25,6 +25,10 @@ def test_tiny_preset_generates_and_validates(tmp_path):
         assert (out / rel).exists(), rel
     assert not (out / "_work").exists(), "scratch shards must be removed after a finished run"
     assert pq.read_table(out / "transactions").num_rows == counts["transactions"]
+    truth = set(pq.read_table(out / "truth" / "labels_truth.parquet")["tx_id"].to_pylist())
+    for month in range(1, 7):
+        tx_ids = pq.read_table(out / "transactions" / f"2024-{month:02d}.parquet", columns=["tx_id"])
+        assert truth.intersection(tx_ids["tx_id"].to_pylist())
 
     result = validate(out, progress=lambda s: None, run_gate=False)
     assert result["passed"]

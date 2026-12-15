@@ -41,17 +41,32 @@ def test_alert_budget_uses_stable_order_and_all_ground_truth_positives(monkeypat
 
     metrics = ModuleType("sklearn.metrics")
     metrics.average_precision_score = Mock(return_value=0.5)
+    metrics.roc_auc_score = Mock(return_value=0.625)
     monkeypatch.setitem(sys.modules, "sklearn.metrics", metrics)
     truth = np.array([True, False, True, False])
     scores = np.array([1., 1., 0., 0.])
-    assert alert_metrics(truth, scores, 1) == {"pr_auc": 0.5, "recall_at_budget": 0.5, "alerts": 1}
-    passed_truth, passed_scores = metrics.average_precision_score.call_args.args
-    assert passed_truth is truth and passed_scores is scores
+    assert alert_metrics(truth, scores, 1) == {"pr_auc": 0.5, "roc_auc": 0.625, "recall_at_budget": 0.5, "alerts": 1}
+    for metric in (metrics.average_precision_score, metrics.roc_auc_score):
+        passed_truth, passed_scores = metric.call_args.args
+        assert passed_truth is truth and passed_scores is scores
     assert alert_metrics(truth, scores, 3, abstain=True)["recall_at_budget"] == 0.5
     assert alert_metrics(truth, scores, 3)["recall_at_budget"] == 1
     assert alert_metrics(truth, np.zeros_like(scores), 3, abstain=True)["alerts"] == 0
-    with pytest.raises(ValueError, match="no ground-truth positives"):
-        alert_metrics(np.zeros_like(truth), scores, 3)
+
+
+@pytest.mark.parametrize(("label", "pr_auc", "recall"), [(False, None, None), (True, 1.0, 0.5)])
+def test_alert_metrics_returns_null_roc_auc_for_single_class(monkeypatch, label, pr_auc, recall):
+    from vigilia.ml.training.transaction_evaluation import alert_metrics
+
+    metrics = ModuleType("sklearn.metrics")
+    metrics.average_precision_score = Mock(return_value=1.0)
+    metrics.roc_auc_score = Mock(side_effect=AssertionError("ROC-AUC requires two classes"))
+    monkeypatch.setitem(sys.modules, "sklearn.metrics", metrics)
+
+    truth = np.full(4, label)
+    assert alert_metrics(truth, np.arange(4), 2) == {
+        "pr_auc": pr_auc, "roc_auc": None, "recall_at_budget": recall, "alerts": 2,
+    }
 
 
 def test_rules_credit_only_the_triggering_transaction():

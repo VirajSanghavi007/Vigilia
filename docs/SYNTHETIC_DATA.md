@@ -1,6 +1,8 @@
 # Synthetic bank-transaction data: design (draft for review)
 
-Status: **implemented, milestone 1 (generator 1.2.0).** Both the fidelity gate and the leakage gate pass on `dev` (seed 7: tabular AUC 0.796 vs 0.85 limit, worst single attribute `dst_type` 0.672 vs 0.70 limit, fidelity 1.000; static graph-degree baseline reaches AUC 0.948). Decided 2026-11-03 (ROADMAP step 14.0.1): Vigilia generates its own realistic synthetic bank data instead of using AMLworld or building the product on Elliptic. Elliptic stays the research benchmark for the GNN.
+Status: **implemented, milestone 1 (generator 1.3.0).** With generator 1.2.0, both gates passed on `dev` seed 7. Tabular AUC was 0.796 against a 0.85 limit, the worst single attribute (`dst_type`) scored 0.672 against a 0.70 limit, and fidelity was 1.000. The static graph-degree baseline reached AUC 0.948. Decided 2026-11-03 (ROADMAP step 14.0.1): Vigilia generates its own realistic synthetic bank data instead of using AMLworld or building the product on Elliptic. Elliptic stays the research benchmark for the GNN.
+
+Generator 1.3.0 fixes front-loaded fraud. The pattern builders reserved up to 150 days before the calendar ended, even when the actual sequence was much shorter. The generator now places completed patterns across the simulation, fitting the longest first and balancing monthly starts and transaction counts. It moves each sequence by whole weeks within the main actors' account lifetimes and the channels' settlement calendars. The move preserves every pattern's transactions, amounts, channels, hours and time between transfers. Label simulation still runs on the resulting chronological ledger, and the leakage-gate procedure and thresholds stay the same.
 
 Not to be confused with `scripts/generate_synthetic_stream.py`, which samples Elliptic's anonymous 165-feature space to load-test ingestion. That stays as is; it has no customers, amounts or typologies.
 
