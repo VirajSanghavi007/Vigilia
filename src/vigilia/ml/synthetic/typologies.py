@@ -60,21 +60,17 @@ P2P_MAX_CENTS = 2_500 * 100  # single P2P payment limit, assumption (see Pattern
 # preset (assumption, chosen so size alone stays a weak signal). The burst of
 # parallel edges is a structural signal a graph model can learn; a
 # per-transaction model cannot see it.
-PIECE = {  # channel -> (median USD, sigma)
-    CH["p2p"]: (300.0, 0.8),
-    CH["ach"]: (1_500.0, 0.9),
-    CH["wire_domestic"]: (6_000.0, 0.9),
-    CH["wire_international"]: (2_500.0, 0.9),
+PIECE = {
+    CH["p2p"]: (180.0, 0.85),
+    CH["ach"]: (850.0, 0.9),
+    CH["wire_domestic"]: (3_000.0, 0.9),
+    CH["wire_international"]: (900.0, 0.85),
 }
-SPLIT_TRIGGER = 2.5
+SPLIT_TRIGGER = 2.0
 MAX_PIECES = 10
 SPLIT_WINDOW_S = 40 * 60
 
-# Payments between two people (an outside person or an individual's checking
-# account) mostly go by P2P when they fit under the P2P limit, as honest
-# person-to-person payments do; ACH between people is uncommon in licit
-# traffic (generator 1.1, leakage check). Share kept on ACH: assumption.
-PERSON_ACH_KEEP = 0.25
+PERSON_ACH_KEEP = 0.20
 # Actor reuse: each pick prefers actors used less often, weight
 # 1 / (1 + uses)^REUSE_POWER. Mule accounts are churned quickly in practice
 # (FATF money-mule guidance); without this, a few actors carried most
@@ -116,6 +112,26 @@ class Scheduler:
         if d >= self.cal.n_days:
             return None
         return int(self.cal.to_ts(d, sample_seconds(rng, np.array([ch]))[0]))
+
+    def pick_day(self, rng: np.random.Generator, lo: int, hi: int, ch: int) -> int | None:
+        lo = max(0, lo)
+        hi = min(self.cal.n_days, hi)
+        if hi <= lo:
+            return None
+        allowed = np.flatnonzero(self.cal.allowed_days(ch)[lo:hi]) + lo
+        if not len(allowed):
+            return self.on_day(rng, lo, ch)
+        d = int(rng.choice(allowed))
+        return int(self.cal.to_ts(d, sample_seconds(rng, np.array([ch]))[0]))
+
+    def same_day_after(self, rng: np.random.Generator, ts0: int, ch: int) -> int | None:
+        d = self.day_of(ts0)
+        if 0 <= d < self.cal.n_days and int(self.next_ok[ch][d]) == d:
+            for _ in range(8):
+                cand = int(self.cal.to_ts(d, sample_seconds(rng, np.array([ch]))[0]))
+                if cand >= ts0:
+                    return cand
+        return self.after(rng, ts0 - 1, 0, 0, ch)
 
     def fits(self, ts: int, ch: int) -> bool:
         """True when `ts` falls on a day and in an hour that channel `ch` uses
@@ -166,32 +182,30 @@ class PatternFactory:
         self.ext_rows: list[tuple[int, int, str]] = []  # (ns, idx, country)
         rng = ids.rng_for(seed, STREAM_PATTERNS, 0)
         ind, corp = world.individual_index(), world.corporate_index()
-        # Mules: ~3% of individuals, mildly biased to higher risk tiers
-        # (assumption: KYC risk is a weak, not a sharp, predictor of misuse).
         w_ind = np.array([1.0, 1.4, 2.0])[world.risk_tier[ind]]
-        self.mules = rng.choice(ind, size=max(3, int(0.03 * len(ind))), replace=False, p=w_ind / w_ind.sum())
-        # Front companies: ~5% of corporates, biased to cash-intensive and
-        # foreign-trading industries (assumption, FATF trade-based ML typologies).
+        self.mules = rng.choice(ind, size=max(3, int(0.08 * len(ind))), replace=False, p=w_ind / w_ind.sum())
         cash_int = np.array([x[2] for x in INDUSTRIES])[world.industry[corp]]
         w_corp = 1.0 + 1.0 * cash_int + 0.5 * (world.risk_tier[corp] == 2)
-        n_front = min(len(corp), max(2, int(0.05 * len(corp))))
+        n_front = min(len(corp), max(2, int(0.15 * len(corp))))
         self.fronts = rng.choice(corp, size=n_front, replace=False, p=w_corp / w_corp.sum()) if n_front else corp
         self.dest_codes, self.dest_p = _weights(_DEST)
         self.uses = np.zeros(world.n, dtype=np.int64)
         self.person_accts: set[int] = set()
+        self.biz_accts: set[int] = set()
+        self.ext_biz_accts: set[int] = set()
 
     # ---- helpers --------------------------------------------------------------------
 
     def acct(self, cust: int) -> int:
         corp = self.w.ctype[cust] == CORPORATE
         a = int(self.w.account_id(cust, SLOT_OPERATING if corp else SLOT_CHECKING))
-        if not corp:
+        if corp:
+            self.biz_accts.add(a)
+        else:
             self.person_accts.add(a)
         return a
 
     def fresh_ext(self, country: str = "US") -> int:
-        """A new outside person account used only by patterns (a mule abroad,
-        a cash courier's account at another bank)."""
         idx = self.n_ext
         self.n_ext += 1
         self.ext_rows.append((ids.NS_PATTERN_EXT, idx, country))
@@ -213,24 +227,48 @@ class PatternFactory:
             if foreign is None or (c != "US") == foreign:
                 break
         self.ext_rows.append((ids.NS_EXT_BUSINESS, idx, ""))
-        return int(ids.make_ids(self.key, ids.NS_EXT_BUSINESS, idx))
+        a = int(ids.make_ids(self.key, ids.NS_EXT_BUSINESS, idx))
+        self.biz_accts.add(a)
+        self.ext_biz_accts.add(a)
+        return a
 
-    def foreign_dest(self, rng) -> int:
-        """Where money leaves the country: an outside business (shell or
-        trading company) 50%, otherwise a person abroad."""
-        if rng.random() < 0.5:
+    def foreign_dest(self, rng, src_is_corp: bool = False) -> int:
+        if src_is_corp or rng.random() < 0.25:
             return self.pool_business(rng, foreign=True)
         return self.fresh_ext(str(rng.choice(self.dest_codes, p=self.dest_p)))
 
-    def outside_source(self, rng) -> int:
-        """Money arriving from outside: pool persons (40%, assumption: some
-        counterparties also transact normally), fresh persons, or businesses."""
+    def outside_source(self, rng, dst_is_corp: bool = False, allow_foreign: bool = True) -> int:
         u = rng.random()
-        if u < 0.4:
+        if dst_is_corp:
+            if u < 0.70:
+                return self.pool_business(rng, foreign=bool(allow_foreign and rng.random() < 0.20))
+            if u < 0.90:
+                return self.pool_person(rng)
+            return self.fresh_ext("US")
+        if u < 0.45:
             return self.pool_person(rng)
         if u < 0.75:
             return self.fresh_ext("US")
-        return self.pool_business(rng, foreign=bool(rng.random() < 0.3))
+        return self.pool_business(rng, foreign=bool(allow_foreign and rng.random() < 0.10))
+
+    def resolve_channel(self, rng, src: int, dst: int, ch: int, cents: float = 0.0) -> int:
+        s, d = int(src), int(dst)
+        biz = getattr(self, "biz_accts", ())
+        ebiz = getattr(self, "ext_biz_accts", ())
+        pers = self.person_accts
+        if ch == CH["p2p"]:
+            if (s in biz and d in biz) or (s in ebiz and d in pers) or (s in pers and d in ebiz):
+                ch = CH["ach"]
+            elif s in biz and d in pers and rng.random() < 0.70:
+                ch = CH["ach"]
+        elif ch == CH["ach"] and s in pers and d in pers and rng.random() >= PERSON_ACH_KEEP:
+            ch = CH["p2p"]
+        elif ch == CH["wire_domestic"]:
+            if (s in pers and s not in biz and d in biz and d not in ebiz) or (
+                s in biz and s not in ebiz and d in pers and d not in biz
+            ):
+                ch = CH["ach"]
+        return self.p2p_ok(ch, cents) if cents > 0 else ch
 
     def pick_alive(self, rng, pool: np.ndarray, span_days: int, k: int = 1) -> tuple[np.ndarray, int] | None:
         """k distinct actors from `pool` all open for a whole window of
@@ -296,47 +334,42 @@ class PatternFactory:
         return out
 
     def send(self, p: _Pattern, rng, ts, src, dst, cents, ch, role: str) -> None:
-        """Add one pattern payment, split into a burst of pieces if large."""
         if ts is None:
             return
-        if (ch == CH["ach"] and int(src) in self.person_accts and int(dst) in self.person_accts
-                and rng.random() >= PERSON_ACH_KEEP):
-            ch = CH["p2p"]  # see PERSON_ACH_KEEP
+        orig_ch = ch
+        ch = self.resolve_channel(rng, src, dst, ch)
         parts = self.pieces(rng, cents, ch)
         offs = np.sort(rng.integers(0, SPLIT_WINDOW_S, size=len(parts)))
         offs[0] = 0
         for off, c in zip(offs, parts, strict=True):
             piece_ch = self.p2p_ok(ch, c)
             t = int(ts) + int(off)
-            # `ts` was drawn for the caller's channel. A piece that moved rail
-            # (ACH <-> P2P above) or that the split window pushed past the
-            # rail's hours would sit at a time licit traffic on that rail never
-            # uses, which a model learns as a label. Re-draw it from the rail's
-            # own profile, still no earlier than t (generator 1.1).
-            if not self.sched.fits(t, piece_ch):
+            if piece_ch != orig_ch and hasattr(self.sched, "same_day_after"):
+                t = self.sched.same_day_after(rng, t, piece_ch)
+            elif not self.sched.fits(t, piece_ch):
                 t = self.sched.after(rng, t - 1, 0, 0, piece_ch)
             p.add(t, src, dst, c, piece_ch, role)
 
     # ---- typologies -------------------------------------------------------------------
 
     def structuring(self, rng) -> _Pattern | None:
-        """Cash placed in several deposits each below the $10k CTR threshold,
-        one per day (often at different branches), then moved on."""
-        corp = rng.random() < 0.35 and len(self.fronts)
+        corp = bool(rng.random() < 0.35 and len(self.fronts))
         pick = self.pick_alive(rng, self.fronts if corp else self.mules, 60)
         if pick is None:
             return None
         (actor,), start = pick
         p = _Pattern("structuring", [int(actor)])
         a = self.acct(actor)
-        n_dep = int(rng.integers(3, 11))
-        span = int(rng.integers(n_dep, n_dep * 3 + 1))
-        days = np.sort(rng.choice(np.arange(start, start + span), size=n_dep, replace=False))
+        n_dep = int(rng.integers(4, 11))
+        span = int(rng.integers(n_dep + 2, n_dep * 3 + 2))
+        allowed = np.flatnonzero(self.w.cal.allowed_days(CH["cash_deposit"])[start:start + span]) + start
+        if len(allowed) < n_dep:
+            allowed = np.arange(start, start + span)
+        days = np.sort(rng.choice(allowed, size=n_dep, replace=False))
         branch = int(self.w.home_branch[actor])
         total = 0
         for d in days:
-            # $3k-$9.9k, skewed toward the top of the band (assumption, FinCEN structuring advisories).
-            dollars = 9_900 - 6_900 * rng.beta(1.2, 2.5)
+            dollars = 9_850 - 6_850 * rng.beta(1.1, 1.6)
             cents = min(self.amount(rng, dollars * 100, CH["cash_deposit"]), CTR_THRESHOLD_CENTS - 100)
             br = branch if rng.random() < 0.4 else int(rng.integers(0, self.w.pools.branches))
             ts = self.sched.on_day(rng, int(d), CH["cash_deposit"])
@@ -345,29 +378,26 @@ class PatternFactory:
         if not p.rows:
             return None
         last = max(r[0] for r in p.rows)
-        # Then moved on in a few pieces (assumption on the split): wires abroad
-        # or at home, transfers to other people.
         moved = total * rng.uniform(0.8, 0.97)
         parts = rng.dirichlet(np.full(int(rng.integers(2, 6)), 3.0)) * moved
         t = last
         for part in parts:
-            # Mostly ordinary rails; wires are costlier and more scrutinised (assumption).
             ch = int(rng.choice([CH["wire_international"], CH["wire_domestic"], CH["ach"], CH["p2p"]],
-                                p=[0.15, 0.15, 0.45, 0.25]))
-            ch = self.p2p_ok(ch, part)
+                                p=[0.08, 0.12, 0.60, 0.20]))
             if ch == CH["wire_international"]:
-                dst = self.foreign_dest(rng)
+                dst = self.foreign_dest(rng, src_is_corp=corp)
+            elif corp:
+                dst = self.acct(int(rng.choice(self.fronts))) if rng.random() < 0.25 else self.pool_business(rng, foreign=False)
             else:
-                dst = self.acct(int(rng.choice(self.mules))) if rng.random() < 0.3 else self.outside_source(rng)
+                dst = self.acct(int(rng.choice(self.mules))) if rng.random() < 0.3 else self.outside_source(rng, dst_is_corp=False)
+            ch = self.resolve_channel(rng, a, dst, ch, part)
             t2 = self.sched.after(rng, t, 12, 120, ch)
             self.send(p, rng, t2, a, dst, self.amount(rng, part, ch), ch, "exit")
             t = t2 or t
         return p
 
     def pass_through(self, rng) -> _Pattern | None:
-        """Funds arrive and leave again within hours, repeatedly; the account
-        keeps almost nothing (FinCEN 'funnel account' / rapid movement)."""
-        corp = rng.random() < 0.3 and len(self.fronts)
+        corp = bool(rng.random() < 0.35 and len(self.fronts))
         pick = self.pick_alive(rng, self.fronts if corp else self.mules, 150)
         if pick is None:
             return None
@@ -375,32 +405,40 @@ class PatternFactory:
         p = _Pattern("pass_through", [int(actor)])
         a = self.acct(actor)
         t_day = start
-        # Each cycle moves about a third of the actor's normal monthly flow
-        # in total (assumption), so it does not dwarf the account's own activity.
-        median = self.monthly_flow(actor) * 0.35
+        median = self.monthly_flow(actor) * 0.20
         for _ in range(int(rng.integers(2, 7))):
             n_in = int(rng.integers(1, 4))
             ins_total, last_in = 0, None
             for _k in range(n_in):
                 raw = median / n_in * 100 * np.exp(0.7 * rng.standard_normal())
-                ch = self.p2p_ok(int(rng.choice([CH["ach"], CH["p2p"], CH["wire_domestic"]], p=[0.60, 0.30, 0.10])),
-                                 raw)
+                src = self.outside_source(rng, dst_is_corp=corp, allow_foreign=False)
+                raw_ch = int(rng.choice([CH["ach"], CH["p2p"], CH["wire_domestic"]], p=[0.72, 0.20, 0.08]))
+                ch = self.resolve_channel(rng, src, a, raw_ch, raw)
                 cents = self.amount(rng, raw, ch)
-                ts = self.sched.on_day(rng, t_day + int(rng.integers(0, 2)), ch)
-                self.send(p, rng, ts, self.outside_source(rng), a, cents, ch, "in")
-                if ts is not None:
-                    ins_total += cents
-                    last_in = ts if last_in is None else max(last_in, ts)
+                ts = self.sched.pick_day(rng, t_day, t_day + 3, ch)
+                before = len(p.rows)
+                self.send(p, rng, ts, src, a, cents, ch, "in")
+                if len(p.rows) > before:
+                    ins_total += sum(r[3] for r in p.rows[before:])
+                    row_max = max(r[0] for r in p.rows[before:])
+                    last_in = row_max if last_in is None else max(last_in, row_max)
             if last_in is None:
                 break
-            out_total = ins_total * rng.uniform(0.90, 0.99)  # keeps a 1-10% cut
+            out_total = ins_total * rng.uniform(0.90, 0.99)
             parts = rng.dirichlet(np.full(int(rng.integers(1, 4)), 3.0)) * out_total
-            left = ins_total  # rounding each out up must never send more than came in
+            left = ins_total
             for part in parts:
-                ch = self.p2p_ok(int(rng.choice([CH["wire_domestic"], CH["wire_international"], CH["p2p"], CH["ach"]],
-                                                p=[0.15, 0.15, 0.30, 0.40])), part)
-                dst = self.foreign_dest(rng) if ch == CH["wire_international"] else (
-                    self.acct(int(rng.choice(self.mules))) if rng.random() < 0.25 else self.outside_source(rng))
+                raw_ch = int(rng.choice([CH["wire_domestic"], CH["wire_international"], CH["p2p"], CH["ach"]],
+                                        p=[0.12, 0.12, 0.18, 0.58]))
+                if raw_ch == CH["wire_international"]:
+                    dst = self.foreign_dest(rng, src_is_corp=corp)
+                elif corp:
+                    dst = self.acct(int(rng.choice(self.fronts))) if rng.random() < 0.25 else self.outside_source(
+                        rng, dst_is_corp=True, allow_foreign=False)
+                else:
+                    dst = self.acct(int(rng.choice(self.mules))) if rng.random() < 0.25 else self.outside_source(
+                        rng, dst_is_corp=False, allow_foreign=False)
+                ch = self.resolve_channel(rng, a, dst, raw_ch, part)
                 cents = min(self.amount(rng, part, ch), left)
                 if cents <= 0:
                     break
@@ -410,8 +448,6 @@ class PatternFactory:
         return p if len(p.rows) >= 2 else None
 
     def layering(self, rng) -> _Pattern | None:
-        """Money passed along a chain of 3-7 accounts at this bank, losing a
-        little at each hop, then out (or back to the first account: a cycle)."""
         k = int(rng.integers(3, 8))
         n_corp = min(int(rng.integers(1, k + 1)), len(self.fronts))
         pool_size_ok = len(self.mules) >= k - n_corp
@@ -434,54 +470,51 @@ class PatternFactory:
         cycle = rng.random() < 0.4
         p = _Pattern("layering_cycle" if cycle else "layering", [int(c) for c in chain])
         accts = [self.acct(c) for c in chain]
-        # Sized by the smallest account in the chain (the bottleneck), about a
-        # quarter of its monthly flow per round (assumption).
-        median = self.monthly_flow(chain) * 0.25
-        src_foreign = bool(rng.random() < 0.4)  # funds often enter from abroad, assumption
+        median = self.monthly_flow(chain) * 0.18
+        first_is_corp = bool(self.w.ctype[chain[0]] == CORPORATE)
+        last_cust = chain[0] if cycle else chain[-1]
+        last_is_corp = bool(self.w.ctype[last_cust] == CORPORATE)
+        src_foreign = bool(first_is_corp and rng.random() < 0.4)
         src = self.pool_business(rng, foreign=src_foreign)
-        sink = self.foreign_dest(rng)
+        sink = self.foreign_dest(rng, src_is_corp=last_is_corp)
         day = start
         for _ in range(rounds):
             amt = median * 100 * np.exp(0.6 * rng.standard_normal())
-            ch = CH["wire_international"] if src_foreign else CH["wire_domestic"]
-            ts = self.sched.on_day(rng, day, ch)
+            ch = CH["wire_international"] if src_foreign else (
+                CH["wire_domestic"] if first_is_corp else CH["ach"])
+            ts = self.sched.pick_day(rng, day, day + 4, ch)
             prev = self.amount(rng, amt, ch)
             self.send(p, rng, ts, src, accts[0], prev, ch, "in")
             if ts is None:
                 break
             hops = list(zip(accts[:-1], accts[1:], strict=True)) + ([(accts[-1], accts[0])] if cycle else [])
             for s, d in hops:
-                amt *= 1 - rng.uniform(0.005, 0.03)  # fee / cut per hop, assumption
-                ch = self.p2p_ok(int(rng.choice([CH["wire_domestic"], CH["ach"], CH["p2p"]], p=[0.25, 0.55, 0.20])),
-                                 amt)
+                amt *= 1 - rng.uniform(0.005, 0.03)
+                raw_ch = int(rng.choice([CH["wire_domestic"], CH["ach"], CH["p2p"]], p=[0.20, 0.55, 0.25]))
+                ch = self.resolve_channel(rng, s, d, raw_ch, amt)
                 t2 = self.sched.after(rng, ts, 1, 72, ch)
-                # Rounding must not forward more than the account just received.
                 prev = min(self.amount(rng, amt, ch), prev)
                 self.send(p, rng, t2, s, d, prev, ch, "hop")
                 ts = t2 or ts
-            # Out of the system from the last account (also after a cycle):
-            # abroad by wire, or to an outside business by ACH (50/50, assumption).
             last = accts[0] if cycle else accts[-1]
             amt *= 1 - rng.uniform(0.005, 0.03)
             ch = CH["wire_international"] if rng.random() < 0.5 else CH["ach"]
             out_to = sink if ch == CH["wire_international"] else self.pool_business(rng, foreign=False)
+            ch = self.resolve_channel(rng, last, out_to, ch, amt)
             self.send(p, rng, self.sched.after(rng, ts, 2, 96, ch), last, out_to,
                       min(self.amount(rng, amt, ch), prev), ch, "exit")
             day = self.sched.day_of(ts) + int(rng.integers(10, 30))
         return p if len(p.rows) >= 3 else None
 
     def fan_in_out(self, rng) -> _Pattern | None:
-        """Many small payments from many senders into one collector account,
-        then spread out again: transfers, card spending, ATM cash (funnel,
-        money-mule collection)."""
-        corp = rng.random() < 0.25 and len(self.fronts)
+        corp = bool(rng.random() < 0.25 and len(self.fronts))
         pick = self.pick_alive(rng, self.fronts if corp else self.mules, 60)
         if pick is None:
             return None
         (actor,), start = pick
         p = _Pattern("fan_in_out", [int(actor)])
         a = self.acct(actor)
-        n_send = int(rng.integers(6, 26))
+        n_send = int(rng.integers(6, 21))
         in_span = int(rng.integers(3, 15))
         senders = []
         for _ in range(n_send):
@@ -495,43 +528,67 @@ class PatternFactory:
         total, last = 0, None
         for s in senders:
             for _ in range(int(rng.integers(1, 3))):
-                ch = CH["p2p"] if rng.random() < 0.55 else CH["ach"]
-                # Small amounts sized like ordinary P2P, median ~$250 (assumption).
-                cents = self.amount(rng, 250 * 100 * np.exp(0.8 * rng.standard_normal()), ch)
-                ts = self.sched.on_day(rng, start + int(rng.integers(0, in_span)), ch)
-                self.send(p, rng, ts, s, a, cents, ch, "in")  # person-to-person rail rule applies
-                if ts is not None:
-                    total += cents
-                    last = ts if last is None else max(last, ts)
+                raw_ch = CH["p2p"] if rng.random() < 0.55 else CH["ach"]
+                raw = 140 * 100 * np.exp(0.85 * rng.standard_normal())
+                ch = self.resolve_channel(rng, s, a, raw_ch, raw)
+                cents = self.amount(rng, raw, ch)
+                ts = self.sched.pick_day(rng, start, start + in_span, ch)
+                before = len(p.rows)
+                self.send(p, rng, ts, s, a, cents, ch, "in")
+                if len(p.rows) > before:
+                    total += sum(r[3] for r in p.rows[before:])
+                    row_max = max(r[0] for r in p.rows[before:])
+                    last = row_max if last is None else max(last, row_max)
         if last is None:
             return None
-        # Out: 55% transfers to a few recipients, 25% card spending, 20% ATM cash (assumption).
         remaining = total * rng.uniform(0.85, 0.98)
+        left_total = total
         t = last
-        for part in rng.dirichlet(np.full(int(rng.integers(2, 7)), 3.0)) * remaining * 0.55:
-            ch = self.p2p_ok(int(rng.choice([CH["p2p"], CH["wire_domestic"], CH["wire_international"]],
-                                            p=[0.6, 0.25, 0.15])), part)
-            dst = self.foreign_dest(rng) if ch == CH["wire_international"] else (
-                self.acct(int(rng.choice(self.mules))) if rng.random() < 0.3 else self.outside_source(rng))
-            self.send(p, rng, self.sched.after(rng, t, 6, 120, ch), a, dst, self.amount(rng, part, ch), ch, "out")
-        card_left = remaining * 0.25
-        while card_left > 2_000:
-            # Everyday-sized purchases, a little above normal debit spend (assumption).
-            cents = min(int(card_left), int(4_000 * np.exp(0.9 * rng.standard_normal())) + 100)
+        transfer_share = 0.55 if corp else 0.42
+        card_share = 0.35 if corp else 0.42
+        cash_share = 0.10 if corp else 0.16
+        for part in rng.dirichlet(np.full(int(rng.integers(2, 7)), 3.0)) * remaining * transfer_share:
+            raw_ch = int(rng.choice([CH["p2p"], CH["ach"], CH["wire_domestic"], CH["wire_international"]],
+                                    p=[0.30, 0.45, 0.15, 0.10]))
+            if raw_ch == CH["wire_international"]:
+                dst = self.foreign_dest(rng, src_is_corp=corp)
+            elif corp:
+                dst = self.acct(int(rng.choice(self.fronts))) if rng.random() < 0.2 else self.outside_source(
+                    rng, dst_is_corp=True, allow_foreign=False)
+            else:
+                dst = self.acct(int(rng.choice(self.mules))) if rng.random() < 0.3 else self.outside_source(
+                    rng, dst_is_corp=False, allow_foreign=False)
+            ch = self.resolve_channel(rng, a, dst, raw_ch, part)
+            cents = min(self.amount(rng, part, ch), left_total)
+            if cents <= 0:
+                break
+            before = len(p.rows)
+            self.send(p, rng, self.sched.after(rng, t, 6, 120, ch), a, dst, cents, ch, "out")
+            left_total -= sum(r[3] for r in p.rows[before:])
+        card_left = min(remaining * card_share, float(left_total))
+        while card_left > 2_000 and left_total > 2_000:
+            cents = min(int(card_left), left_total, int(3_000 * np.exp(0.9 * rng.standard_normal())) + 100)
             m = int(rng.integers(0, self.w.pools.merchants))
             self.ext_rows.append((ids.NS_MERCHANT, m, ""))
+            before = len(p.rows)
             p.add(self.sched.after(rng, t, 2, 240, CH["card"]), a, int(ids.make_ids(self.key, ids.NS_MERCHANT, m)),
                   cents, CH["card"], "out")
+            spent = sum(r[3] for r in p.rows[before:])
             card_left -= cents
-        cash_left = remaining * 0.20
+            left_total -= spent
+        cash_left = min(remaining * cash_share, float(left_total))
         branch = int(self.w.home_branch[actor])
-        while cash_left > 2_000:
-            # Never withdraw more than is left (multiples of $20, like the ATM).
-            cents = min(int(atm_cents(rng, 200, 1)[0]), int(cash_left // 2000) * 2000)
+        while cash_left > 2_000 and left_total >= 2_000:
+            cents = min(int(atm_cents(rng, 110, 1)[0]), int(min(cash_left, float(left_total)) // 2000) * 2000)
+            if cents < 2_000:
+                break
             br = branch if rng.random() < 0.5 else int(rng.integers(0, self.w.pools.branches))
+            before = len(p.rows)
             p.add(self.sched.after(rng, t, 2, 240, CH["cash_withdrawal"]), a, self.w.cash_id(br), cents,
                   CH["cash_withdrawal"], "out")
+            spent = sum(r[3] for r in p.rows[before:])
             cash_left -= cents
+            left_total -= spent
         return p
 
     def make(self, k: int) -> _Pattern | None:
