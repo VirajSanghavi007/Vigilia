@@ -1,22 +1,22 @@
-// One page per record (alert, case, rule, report, audit event), reached from
-// the Review / Open / View links on the list pages. Each looks its id up in
-// the mock data and links to the records around it.
 import type { ReactNode } from "react";
 import { ArrowRight, ChevronLeft } from "lucide-react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import type { Case } from "../data/types";
 import { audit, reports, rules } from "../data/ops";
 import { getAlertQueue, getCases } from "../data/queue";
 import { filingStep, stepState } from "../lib/ops";
 import { caseFor } from "../lib/queue";
 import { alertsForCase, alertsForRule, eventsFor, findById, reportsForCase } from "../lib/records";
 import { actionLabel, detailLines, fetchAuditEvent, isAuditId, resultLabel } from "../lib/auditApi";
-import { utcParts } from "../lib/ledgerApi";
-import { auditPath, paths, recordPath, rulePath } from "../routes";
+import { canUseDemoAlerts, fetchAlert, isApiAlertId, toCase, toQueueAlert, type AlertDetail, type QueueAlertRow } from "../lib/alertsApi";
+import { formatCents, humanize, utcParts } from "../lib/ledgerApi";
+import { alertPath, auditPath, casePath, paths, recordPath, rulePath } from "../routes";
+import { useSession } from "../lib/session";
 import { ApiErrorNote } from "./LedgerParts";
 import { useApi } from "./useLedger";
 import { Header } from "./Header";
 import { Facts, Note } from "./OpsParts";
-import { Assignee, SeverityPill, StatusPill } from "./QueueParts";
+import { AlertLoadNotice, AlertNote, Assignee, SeverityPill, StatusPill, useAlertEdits } from "./QueueParts";
 
 interface Shell { title: string; subtitle: string; pill: string; pillTone?: "red" | "teal"; back: [string, string]; children: ReactNode; refreshedMinsAgo: number }
 
@@ -72,23 +72,20 @@ const auditBack: [string, string] = [paths.audit, "Audit log"];
 
 export function AlertDetailPage({ refreshedMinsAgo }: { refreshedMinsAgo: number }) {
   const { id } = useParams();
+  if (isApiAlertId(id)) return <ApiAlertRecord key={id} id={id} />;
+  return <DemoAlertDetail id={id} refreshedMinsAgo={refreshedMinsAgo} />;
+}
+
+function DemoAlertDetail({ id, refreshedMinsAgo }: { id?: string; refreshedMinsAgo: number }) {
   const a = findById(getAlertQueue().alerts, id);
   if (!a) return <NotFound noun="Alert" id={id} back={alertsBack} refreshedMinsAgo={refreshedMinsAgo} />;
   const ruleId = a.rule.split(" · ")[0];
   const c = caseFor(getCases().cases, a.entityId);
   return (
     <DetailShell title={`Alert ${a.id}`} subtitle={`${a.entity} · ${a.typology}`} pill={`${a.severity} · score ${a.score}`} back={alertsBack} refreshedMinsAgo={refreshedMinsAgo}>
+      <AlertLoadNotice noun="alerts" demo />
       <section className="grid-2">
-        <div className="card" role="region" aria-label="Alert summary">
-          <h2>Alert summary <SeverityPill level={a.severity} /> <StatusPill status={a.status} /></h2>
-          <p className="narrative">{a.narrative}</p>
-          <Facts items={[
-            ["Customer", `${a.entity} · ${a.entityId}`], ["Entity", a.entityType], ["Triggered rule", <Link key="r" className="id-cell" to={rulePath(ruleId)}>{a.rule}</Link>],
-            ["Amount", `$${a.amount.toLocaleString("en-US")}`], ["Transactions", a.txCount], ["Detected · UTC", a.detected],
-            ["SLA", <span key="s" className={a.slaBreached ? "bad" : undefined}>{a.sla}</span>], ["Assignee", <Assignee key="a" name={a.assignee} />], ["Customer risk", a.customerRisk],
-          ]} />
-          <Note tone={a.slaBreached ? "warn" : "info"}>{a.nextStep}</Note>
-        </div>
+        <AlertFacts alert={a} ruleId={ruleId} />
         <Linked title="Linked case" empty="No case is open for this customer yet." items={c ? [{ id: c.id, label: `${c.type} · ${c.status}`, meta: c.due }] : []} />
       </section>
       <Linked title="Audit trail" empty="No audited actions on this alert yet." items={eventItems(a.id)} />
@@ -98,25 +95,141 @@ export function AlertDetailPage({ refreshedMinsAgo }: { refreshedMinsAgo: number
 
 export function CaseDetailPage({ refreshedMinsAgo }: { refreshedMinsAgo: number }) {
   const { id } = useParams();
+  if (isApiAlertId(id)) return <ApiAlertRecord key={`case/${id}`} id={id} caseView />;
+  return <DemoCaseDetail id={id} refreshedMinsAgo={refreshedMinsAgo} />;
+}
+
+function DemoCaseDetail({ id, refreshedMinsAgo }: { id?: string; refreshedMinsAgo: number }) {
   const c = findById(getCases().cases, id);
   if (!c) return <NotFound noun="Case" id={id} back={casesBack} refreshedMinsAgo={refreshedMinsAgo} />;
   const alerts = alertsForCase(getAlertQueue().alerts, c);
   return (
     <DetailShell title={`Case ${c.id}`} subtitle={`${c.entity} · ${c.type}`} pill={c.overdue ? "Overdue" : `${c.priority} priority`} pillTone={c.overdue ? "red" : "teal"} back={casesBack} refreshedMinsAgo={refreshedMinsAgo}>
-      <div className="card" role="region" aria-label="Case summary">
-        <h2>Case summary <SeverityPill level={c.priority} /> <StatusPill status={c.status} /></h2>
-        <p className="narrative">{c.typeSub}. {c.alerts} linked alert{c.alerts === 1 ? "" : "s"}.</p>
-        <Facts items={[
-          ["Customer", `${c.entity} · ${c.entityId}`], ["Entity", c.entityType], ["Opened", c.opened.replace(/^Opened /, "")],
-          ["Investigator", <Assignee key="i" name={c.investigator} />], ["Due · UTC", c.due],
-          ["Deadline", <span key="d" className={c.overdue ? "bad" : undefined}>{c.dueNote}</span>],
-        ]} />
-      </div>
+      <AlertLoadNotice noun="cases" demo />
+      <CaseFacts item={c} />
       <section className="grid-3 even">
         <Linked title="Open alerts" empty="No open alerts on this customer." items={alerts.map((a) => ({ id: a.id, label: a.typology, meta: <SeverityPill level={a.severity} /> }))} />
         <Linked title="Regulatory filings" empty="No SAR or CTR filed from this case." items={reportsForCase(reports.rows, c.id).map((r) => ({ id: r.id, label: r.subject, meta: <StatusPill status={r.status} /> }))} />
         <Linked title="Audit trail" empty="No audited actions on this case yet." items={eventItems(c.id)} />
       </section>
+    </DetailShell>
+  );
+}
+
+function AlertFacts({ alert: a, ruleId, children }: { alert: QueueAlertRow; ruleId?: string; children?: ReactNode }) {
+  return (
+    <div className="card" role="region" aria-label="Alert summary">
+      <h2>Alert summary <SeverityPill level={a.severity} /> <StatusPill status={a.status} /></h2>
+      <p className="narrative">{a.narrative}</p>
+      <Facts items={[
+        ["Customer", `${a.entity} · ${a.entityId}`], ["Entity", a.entityType],
+        ["Triggered rule", ruleId ? <Link className="id-cell" to={rulePath(ruleId)}>{a.rule}</Link> : a.rule],
+        ["Amount", `$${a.amount.toLocaleString("en-US")}`], ["Transactions", a.txCount], ["Detected · UTC", a.detected],
+        ["SLA", <span className={a.slaBreached ? "bad" : undefined}>{a.sla}</span>], ["Assignee", <Assignee name={a.assignee} />],
+        ...(ruleId ? [["Customer risk", a.customerRisk] as [string, string]] : []),
+      ]} />
+      <Note tone={a.slaBreached ? "warn" : "info"}>{a.nextStep}</Note>
+      {children}
+    </div>
+  );
+}
+
+function CaseFacts({ item: c, children }: { item: Case; children?: ReactNode }) {
+  return (
+    <div className="card" role="region" aria-label="Case summary">
+      <h2>Case summary <SeverityPill level={c.priority} /> <StatusPill status={c.status} /></h2>
+      <p className="narrative">{c.typeSub}. {c.alerts} linked alert{c.alerts === 1 ? "" : "s"}.</p>
+      <Facts items={[
+        ["Customer", `${c.entity} · ${c.entityId}`], ["Entity", c.entityType], ["Opened", c.opened.replace(/^Opened /, "")],
+        ["Investigator", <Assignee name={c.investigator} />], ["Due · UTC", c.due],
+        ["Deadline", <span className={c.overdue ? "bad" : undefined}>{c.dueNote}</span>],
+      ]} />
+      {children}
+    </div>
+  );
+}
+
+function ApiAlertRecord({ id, caseView = false }: { id: string; caseView?: boolean }) {
+  const load = useApi(id, (signal) => fetchAlert(id, signal));
+  const noun = caseView ? "Case" : "Alert";
+  const back = caseView ? casesBack : alertsBack;
+
+  if (load.status === "error" && load.error.status === 404) {
+    return <NotFound noun={noun} id={id} back={back} refreshedMinsAgo={0} />;
+  }
+  if (load.status === "error" && canUseDemoAlerts(load.error)) {
+    const examples = caseView ? getCases().cases.map((c) => ({ id: c.id, entity: c.entity })) : getAlertQueue().alerts;
+    const path = caseView ? casePath : alertPath;
+    return (
+      <DetailShell title={`${noun} ${id}`} subtitle={`Live ${noun.toLowerCase()} unavailable`} pill="Unavailable" back={back} refreshedMinsAgo={0}>
+        <AlertLoadNotice load={load} noun={caseView ? "cases" : "alerts"} demo />
+        <section className="card" aria-label={`Demo ${caseView ? "cases" : "alerts"}`}>
+          <ul className="checklist">
+            {examples.slice(0, 3).map((example) => (
+              <li key={example.id}><Link className="id-cell" to={path(example.id)}>{example.id} · {example.entity}</Link></li>
+            ))}
+          </ul>
+        </section>
+      </DetailShell>
+    );
+  }
+  if (load.status !== "ok") return (
+    <DetailShell title={`${noun} ${id}`} subtitle={back[1]} pill={load.status === "error" ? "Unavailable" : "Loading"} back={back} refreshedMinsAgo={0}>
+      <AlertLoadNotice load={load} noun={noun.toLowerCase()} demo={false} />
+    </DetailShell>
+  );
+  return <LiveAlertRecord detail={load.data} caseView={caseView} />;
+}
+
+function LiveAlertRecord({ detail, caseView }: { detail: AlertDetail; caseView: boolean }) {
+  const edits = useAlertEdits();
+  const session = useSession();
+  const navigate = useNavigate();
+  const a = toQueueAlert(edits.updated[detail.id] ?? detail);
+  const c = toCase(edits.updated[detail.id] ?? detail);
+  if (caseView && !c) return <NotFound noun="Case" id={a.id} back={casesBack} refreshedMinsAgo={0} />;
+  const username = session.status === "signed-in" ? session.me.username : null;
+  const actions = (
+    <>
+      {edits.error && <p className="bad" role="alert">{edits.error}</p>}
+      <div className="table-actions">
+        <button className="btn small" disabled={edits.busy || !username || a.assignee === username}
+          onClick={() => void edits.save([a.id], { assignee: username })}>Assign to me</button>
+        {!caseView && <button className="btn small" disabled={edits.busy || a.status === "Escalated" || a.status === "Closed"}
+          onClick={() => void edits.save([a.id], { status: "escalated" })}>Escalate</button>}
+        <button className="btn small" disabled={edits.busy || a.status === "Closed"} onClick={async () => {
+          if (await edits.save([a.id], { status: "closed" }) && caseView) navigate(paths.cases);
+        }}>Close</button>
+        <AlertNote busy={edits.busy} onSave={(note) => edits.save([a.id], { note })} />
+      </div>
+    </>
+  );
+  return (
+    <DetailShell title={`${caseView ? "Case" : "Alert"} ${a.id}`} subtitle={`${a.entity} · ${a.typology}`}
+      pill={caseView && c ? (c.overdue ? "Overdue" : `${c.priority} priority`) : `${a.severity} · score ${a.score}`}
+      back={caseView ? casesBack : alertsBack} refreshedMinsAgo={0}>
+      <section className="grid-2">
+        {caseView && c ? <CaseFacts item={c}>{actions}</CaseFacts> : <AlertFacts alert={a}>{actions}</AlertFacts>}
+        <div className="card" role="region" aria-label="Related records">
+          <h2>Related records</h2>
+          {caseView && <p><Link className="link" to={alertPath(a.id)}>View alert {a.id}</Link></p>}
+          {!caseView && c && <p><Link className="link" to={casePath(c.id)}>View case {c.id}</Link></p>}
+          <p><Link className="link" to={paths.audit}>View audit log</Link></p>
+        </div>
+      </section>
+      <div className="card table-card" role="region" aria-label="Flagged transactions">
+        <div className="card-head"><h2>Flagged transactions</h2></div>
+        {detail.transactions.length === 0 ? <p className="card-sub">No transaction details are available.</p> : (
+          <div className="table-scroll">
+            <table>
+              <thead><tr><th>Transaction ID</th><th>Time · UTC</th><th>Channel</th><th className="right">Amount</th></tr></thead>
+              <tbody>{detail.transactions.map((tx) => (
+                <tr key={tx.tx_id}><td>{tx.tx_id}</td><td>{utcParts(tx.ts).join(" · ")}</td><td>{humanize(tx.channel)}</td><td className="right">{formatCents(tx.amount_cents, tx.currency)}</td></tr>
+              ))}</tbody>
+            </table>
+          </div>
+        )}
+      </div>
     </DetailShell>
   );
 }

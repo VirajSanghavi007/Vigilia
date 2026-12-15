@@ -1,7 +1,9 @@
 // Building blocks shared by the Alert queue and Cases pages.
-import type { ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import type { Page } from "../lib/alerts";
+import { patchAlert, type AlertOut, type AlertPatch } from "../lib/alertsApi";
+import type { Load } from "./useLedger";
 
 export interface StatCard { label: string; value: string | number; note: string; noteTone: "good" | "bad" | "warn" | "accent"; sub: string; icon: ReactNode; tone: "teal" | "amber" | "red" | "blue" }
 
@@ -99,9 +101,79 @@ const statusClass: Record<string, string> = {
   Flagged: "escalated", "On hold": "pending", Cleared: "cleared", "EDD required": "escalated", "Documents due": "pending",
   "Review due": "unassigned", Verified: "cleared", Draft: "pending", Approved: "approval", Submitted: "review",
   Accepted: "cleared", Active: "cleared", Testing: "approval", Success: "cleared", Denied: "escalated", Failed: "escalated", Pending: "pending",
-  "Active in production": "cleared", "Shadow testing": "approval",
+  "Active in production": "cleared", "Shadow testing": "approval", Closed: "cleared",
 };
 
 export function StatusPill({ status }: { status: string }) {
   return <span className={`status ${statusClass[status]}`}><span className="dot" />{status}</span>;
+}
+
+export function AlertLoadNotice({ load, noun, demo }: { load?: Load<unknown>; noun: string; demo: boolean }) {
+  if (load?.status === "error" && !demo) return <p className="card" role="alert">{load.error.message}</p>;
+  if (!demo && load?.status !== "loading") return null;
+  return (
+    <p className="card-sub" role="status">
+      {demo && <span className="pill teal">Demo data</span>}
+      {load?.status === "loading" && <> Loading {noun}…</>}
+      {load?.status === "error" && <> Live {noun} unavailable. Demo records are read-only.</>}
+    </p>
+  );
+}
+
+export function useAlertEdits() {
+  const [updated, setUpdated] = useState<Record<string, AlertOut>>({});
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const saving = useRef(false);
+
+  async function save(ids: string[], patch: AlertPatch): Promise<boolean> {
+    if (saving.current || ids.length === 0) return false;
+    saving.current = true;
+    setBusy(true);
+    setError("");
+    const failures: string[] = [];
+    for (const id of ids) {
+      try {
+        const alert = await patchAlert(id, patch);
+        setUpdated((previous) => ({ ...previous, [id]: alert }));
+      } catch (e) {
+        failures.push(`${id}: ${e instanceof Error ? e.message : "Save failed."}`);
+      }
+    }
+    setError(failures.join(" "));
+    setBusy(false);
+    saving.current = false;
+    return failures.length === 0;
+  }
+
+  return { updated, error, busy, save };
+}
+
+export function AlertNote({ busy, onSave, label = "Add note" }: {
+  busy: boolean; onSave: (note: string) => Promise<boolean>; label?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState("");
+  const [saved, setSaved] = useState(false);
+  if (!open) return (
+    <>
+      <button className="btn small" disabled={busy} onClick={() => { setOpen(true); setSaved(false); }}>{label}</button>
+      {saved && <span role="status">Note saved</span>}
+    </>
+  );
+  return (
+    <form className="table-actions" onSubmit={async (event) => {
+      event.preventDefault();
+      const text = note.trim();
+      if (text && await onSave(text)) {
+        setNote("");
+        setOpen(false);
+        setSaved(true);
+      }
+    }}>
+      <textarea className="search" aria-label="Triage note" placeholder="Enter a note" value={note} onChange={(event) => setNote(event.target.value)} disabled={busy} autoFocus />
+      <button className="btn primary small" type="submit" disabled={busy || !note.trim()}>Save note</button>
+      <button className="btn small" type="button" disabled={busy} onClick={() => setOpen(false)}>Cancel</button>
+    </form>
+  );
 }
