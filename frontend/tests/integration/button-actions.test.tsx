@@ -1,8 +1,9 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import App from "../../src/App";
+import { installFakeAlertsApi, makeAlert } from "../fakeAlertsApi";
 
 let blobs: Blob[] = [];
 let downloads: string[] = [];
@@ -21,6 +22,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 async function open(page: RegExp) {
@@ -57,27 +59,57 @@ describe("export buttons", () => {
 describe("investigator actions", () => {
   const D = "Assignment & escalation desk";
 
-  it("assigns one row to its suggested owner and turns its action into Review", async () => {
+  it("assigns one row via the backend, refreshes workload, and turns its action into Review", async () => {
+    const api = installFakeAlertsApi([
+      makeAlert({ id: "ALT-000123", score: 92 }),
+      makeAlert({ id: "ALT-000124", score: 75 }),
+    ], "2026-03-06");
     const user = await open(/Investigators/);
-    const before = within(region(D)).getAllByRole("button", { name: "Assign" }).length;
-    await user.click(within(region(D)).getAllByRole("button", { name: "Assign" })[0]);
-    expect(within(region(D)).queryAllByRole("button", { name: "Assign" })).toHaveLength(before - 1);
-    expect(notice()).toHaveTextContent(/assigned to/);
+    const buttons = await within(region(D)).findAllByRole("button", { name: "Assign" });
+    expect(buttons).toHaveLength(2);
+    expect(screen.queryByText("Demo data")).not.toBeInTheDocument();
+
+    await user.click(buttons[0]);
+    expect(await within(region(D)).findByRole("link", { name: "Review ALT-000123" })).toHaveAttribute("href", "/alerts/ALT-000123");
+    expect(within(region(D)).getAllByRole("button", { name: "Assign" })).toHaveLength(1);
+    expect(within(region("Amina Patel")).getByText("1 alert")).toBeInTheDocument();
+    expect(notice()).toHaveTextContent("ALT-000123 assigned to Amina Patel");
+    expect(api.calls.filter((c) => c.method === "PATCH").map((c) => [c.url.pathname, c.patch])).toEqual([
+      ["/v1/alerts/ALT-000123", { assignee: "amina" }],
+    ]);
+    expect(api.calls.filter((c) => c.url.pathname === "/v1/investigators")).toHaveLength(2);
   });
 
-  it("auto-assigns every unowned item in view, then says there is nothing left", async () => {
+  it("auto-assigns unassigned open alerts via the backend, refreshes, then says there is nothing left", async () => {
+    const api = installFakeAlertsApi([
+      makeAlert({ id: "ALT-000123", score: 92 }),
+      makeAlert({ id: "ALT-000124", score: 75 }),
+    ], "2026-03-06");
     const user = await open(/Investigators/);
+    await within(region(D)).findAllByRole("button", { name: "Assign" });
+
     await user.click(screen.getByRole("button", { name: "Auto-assign work" }));
-    expect(within(region(D)).queryAllByRole("button", { name: "Assign" })).toHaveLength(0);
-    expect(notice()).toHaveTextContent(/Assigned \d+ items to their suggested owners/);
+    await waitFor(() => expect(within(region(D)).queryAllByRole("button", { name: "Assign" })).toHaveLength(0));
+    expect(notice()).toHaveTextContent("Assigned 2 alerts");
+    expect(within(region("Amina Patel")).getByText("1 alert")).toBeInTheDocument();
+    expect(within(region("Ben Chen")).getByText("1 alert")).toBeInTheDocument();
+    expect(api.calls.some((c) => c.method === "POST" && c.url.pathname === "/v1/investigators/auto-assign")).toBe(true);
+
     await user.click(screen.getByRole("button", { name: "Auto-assign work" }));
-    expect(notice()).toHaveTextContent("Nothing to assign");
+    await waitFor(() => expect(notice()).toHaveTextContent("Nothing to assign"));
   });
 
-  it("explains that availability is sample data", async () => {
-    const user = await open(/Investigators/);
-    await user.click(screen.getByRole("button", { name: "Manage availability" }));
-    expect(notice()).toHaveTextContent("sample data");
+  it("falls back to read-only demo records on 503 and shows non-fallback errors", async () => {
+    const api = installFakeAlertsApi();
+    api.fail.set("GET /v1/investigators", 503);
+    await open(/Investigators/);
+    await screen.findByText(/Live investigators unavailable/);
+    expect(screen.getByRole("button", { name: "Auto-assign work" })).toBeDisabled();
+    cleanup();
+
+    api.fail.set("GET /v1/investigators", 500);
+    await open(/Investigators/);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Test failure (500)");
   });
 });
 

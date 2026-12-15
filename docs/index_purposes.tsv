@@ -79,3 +79,8 @@ frontend/src/lib/analyticsApi.ts	Typed client for the /v1/analytics dashboard, r
 frontend/src/routes.ts	Route paths and link builders shared by every page.
 frontend/src/lib/csv.ts	Turns table rows into CSV text and downloads it as a dated vigilia-<name>.csv file.
 frontend/src/components/Notice.tsx	App-wide toast: NoticeProvider, useNotice to show a short message after a button click, useExport to download rows as CSV and confirm it.
+src/vigilia/domain/investigators/__init__.py	Domain types, repository protocol, and load-balancing auto-assign planner for investigators.
+src/vigilia/infra/db/investigators_repo.py	Postgres repository aggregating active investigator workload and SLA breaches.
+src/vigilia/api/v1/schemas/investigators.py	Pydantic request and response schemas for the investigators endpoints.
+src/vigilia/api/v1/routers/investigators.py	FastAPI router for listing investigator workload and auto-assigning open alerts.
+frontend/src/lib/investigatorsApi.ts	Typed client and row-mapping helpers for the /v1/investigators endpoints.

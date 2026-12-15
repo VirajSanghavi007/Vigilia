@@ -106,6 +106,7 @@ class AlertFilter:
     severities: Sequence[Severity] = ()
     typologies: Sequence[Typology] = ()
     customer_id: int | None = None
+    unassigned_only: bool = False
 
 
 @dataclass(frozen=True, slots=True)

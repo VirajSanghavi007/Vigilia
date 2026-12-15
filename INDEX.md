@@ -6,10 +6,10 @@ Regenerate after adding, removing or renaming files: `python scripts/make_index.
 ## Layer graph (arrow = imports, count = file-level imports)
 
 ```
-api -> domain  (25)
-api -> infra  (11)
+api -> domain  (29)
+api -> infra  (12)
 api -> shared  (1)
-infra -> domain  (16)
+infra -> domain  (19)
 scripts -> domain  (2)
 scripts -> infra  (5)
 scripts -> ml  (3)
@@ -62,7 +62,7 @@ scripts -> ml  (3)
   - uses: `frontend/src/components/Header.tsx`, `frontend/src/components/LedgerPanels.tsx`, `frontend/src/components/OpsParts.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/components/useLedger.ts`, `frontend/src/data/ops.ts`, `frontend/src/data/queue.ts`, `frontend/src/lib/analyticsApi.ts`, `frontend/src/lib/ledgerApi.ts`, `frontend/src/lib/records.ts`, `frontend/src/routes.ts`
   - used by: `frontend/src/App.tsx`
 - `frontend/src/components/InvestigatorsPage.tsx`: Displays investigator team workload, metrics, and case assignment queues.
-  - uses: `frontend/src/components/Notice.tsx`, `frontend/src/components/OpsParts.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/components/useTable.ts`, `frontend/src/data/ops.ts`, `frontend/src/lib/format.ts`, `frontend/src/lib/ops.ts`, `frontend/src/lib/queue.ts`, `frontend/src/routes.ts`
+  - uses: `frontend/src/components/LedgerMeta.tsx`, `frontend/src/components/Notice.tsx`, `frontend/src/components/OpsParts.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/components/useLedger.ts`, `frontend/src/components/useTable.ts`, `frontend/src/data/ops.ts`, `frontend/src/lib/alertsApi.ts`, `frontend/src/lib/authApi.ts`, `frontend/src/lib/format.ts`, `frontend/src/lib/investigatorsApi.ts`, `frontend/src/lib/ops.ts`, `frontend/src/lib/queue.ts`, `frontend/src/routes.ts`
   - used by: `frontend/src/App.tsx`
 - `frontend/src/components/Kpis.tsx`: Renders key performance indicator cards with delta indicators.
   - uses: `frontend/src/components/LedgerPanels.tsx`, `frontend/src/data/types.ts`, `frontend/src/lib/format.ts`
@@ -72,7 +72,7 @@ scripts -> ml  (3)
   - used by: `frontend/src/App.tsx`
 - `frontend/src/components/LedgerMeta.tsx`: Shows ledger metadata such as data range and refresh time on ledger-backed pages.
   - uses: `frontend/src/components/useLedger.ts`, `frontend/src/lib/alertsApi.ts`, `frontend/src/lib/analyticsApi.ts`
-  - used by: `frontend/src/App.tsx`, `frontend/src/components/AlertQueuePage.tsx`, `frontend/src/components/CasesPage.tsx`, `frontend/src/components/DetailPages.tsx`, `frontend/src/components/Header.tsx`, `frontend/src/components/LedgerPanels.tsx`
+  - used by: `frontend/src/App.tsx`, `frontend/src/components/AlertQueuePage.tsx`, `frontend/src/components/CasesPage.tsx`, `frontend/src/components/DetailPages.tsx`, `frontend/src/components/Header.tsx`, `frontend/src/components/InvestigatorsPage.tsx`, `frontend/src/components/LedgerPanels.tsx`
 - `frontend/src/components/LedgerPanels.tsx`: Overview and insight panels and hooks that load dashboard and risk-trend data from the analytics API.
   - uses: `frontend/src/components/Header.tsx`, `frontend/src/components/LedgerMeta.tsx`, `frontend/src/components/LedgerParts.tsx`, `frontend/src/components/OpsParts.tsx`, `frontend/src/components/ScopeContext.tsx`, `frontend/src/components/useLedger.ts`, `frontend/src/lib/analyticsApi.ts`, `frontend/src/lib/auditApi.ts`, `frontend/src/lib/format.ts`, `frontend/src/lib/ledgerApi.ts`, `frontend/src/routes.ts`
   - used by: `frontend/src/App.tsx`, `frontend/src/components/InsightPages.tsx`, `frontend/src/components/Kpis.tsx`
@@ -121,7 +121,7 @@ scripts -> ml  (3)
   - used by: `frontend/src/App.tsx`
 - `frontend/src/components/useLedger.ts`: Provides React hooks for aborted API requests and cursor-based pagination.
   - uses: `frontend/src/lib/ledgerApi.ts`
-  - used by: `frontend/src/components/AlertQueuePage.tsx`, `frontend/src/components/AuditPage.tsx`, `frontend/src/components/CasesPage.tsx`, `frontend/src/components/CustomersPage.tsx`, `frontend/src/components/DetailPages.tsx`, `frontend/src/components/InsightPages.tsx`, `frontend/src/components/LedgerMeta.tsx`, `frontend/src/components/LedgerPanels.tsx`, `frontend/src/components/ProfilePage.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/components/TransactionsPage.tsx`
+  - used by: `frontend/src/components/AlertQueuePage.tsx`, `frontend/src/components/AuditPage.tsx`, `frontend/src/components/CasesPage.tsx`, `frontend/src/components/CustomersPage.tsx`, `frontend/src/components/DetailPages.tsx`, `frontend/src/components/InsightPages.tsx`, `frontend/src/components/InvestigatorsPage.tsx`, `frontend/src/components/LedgerMeta.tsx`, `frontend/src/components/LedgerPanels.tsx`, `frontend/src/components/ProfilePage.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/components/TransactionsPage.tsx`
 - `frontend/src/components/useTable.ts`: Provides a React hook for table tabs, search, filtering, sorting, and selection.
   - uses: `frontend/src/lib/alerts.ts`, `frontend/src/lib/ops.ts`, `frontend/src/lib/queue.ts`
   - used by: `frontend/src/components/InvestigatorsPage.tsx`, `frontend/src/components/ReportsPage.tsx`, `frontend/src/components/RulesPage.tsx`
@@ -146,7 +146,7 @@ scripts -> ml  (3)
   - uses: `frontend/src/data/types.ts`
   - used by: `frontend/src/App.tsx`, `frontend/src/components/DetailPages.tsx`, `frontend/src/components/InsightPages.tsx`
 - `frontend/src/data/types.ts`: Defines TypeScript interfaces for dashboard KPIs, alerts, and summary data.
-  - used by: `frontend/src/components/AlertQueuePage.tsx`, `frontend/src/components/AlertsTable.tsx`, `frontend/src/components/CasesPage.tsx`, `frontend/src/components/Charts.tsx`, `frontend/src/components/DetailPages.tsx`, `frontend/src/components/Kpis.tsx`, `frontend/src/components/Panels.tsx`, `frontend/src/data/mock.ts`, `frontend/src/data/ops.ts`, `frontend/src/data/queue.ts`, `frontend/src/lib/alerts.ts`, `frontend/src/lib/alertsApi.ts`, `frontend/src/lib/analyticsApi.ts`, `frontend/src/lib/queue.ts`, `frontend/src/lib/records.ts`, `frontend/src/lib/scope.ts`
+  - used by: `frontend/src/components/AlertQueuePage.tsx`, `frontend/src/components/AlertsTable.tsx`, `frontend/src/components/CasesPage.tsx`, `frontend/src/components/Charts.tsx`, `frontend/src/components/DetailPages.tsx`, `frontend/src/components/Kpis.tsx`, `frontend/src/components/Panels.tsx`, `frontend/src/data/mock.ts`, `frontend/src/data/ops.ts`, `frontend/src/data/queue.ts`, `frontend/src/lib/alerts.ts`, `frontend/src/lib/alertsApi.ts`, `frontend/src/lib/analyticsApi.ts`, `frontend/src/lib/investigatorsApi.ts`, `frontend/src/lib/queue.ts`, `frontend/src/lib/records.ts`, `frontend/src/lib/scope.ts`
 
 ### frontend/src/lib
 
@@ -155,7 +155,7 @@ scripts -> ml  (3)
   - used by: `frontend/src/components/AlertQueuePage.tsx`, `frontend/src/components/AlertsTable.tsx`, `frontend/src/components/CasesPage.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/components/useTable.ts`
 - `frontend/src/lib/alertsApi.ts`: Defines TypeScript types and API helpers for alert endpoints.
   - uses: `frontend/src/data/types.ts`, `frontend/src/lib/ledgerApi.ts`
-  - used by: `frontend/src/components/AlertQueuePage.tsx`, `frontend/src/components/CasesPage.tsx`, `frontend/src/components/DetailPages.tsx`, `frontend/src/components/LedgerMeta.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/lib/analyticsApi.ts`
+  - used by: `frontend/src/components/AlertQueuePage.tsx`, `frontend/src/components/CasesPage.tsx`, `frontend/src/components/DetailPages.tsx`, `frontend/src/components/InvestigatorsPage.tsx`, `frontend/src/components/LedgerMeta.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/lib/analyticsApi.ts`, `frontend/src/lib/investigatorsApi.ts`
 - `frontend/src/lib/analyticsApi.ts`: Typed client for the /v1/analytics dashboard, risk trend, jurisdiction and search endpoints.
   - uses: `frontend/src/data/types.ts`, `frontend/src/lib/alertsApi.ts`, `frontend/src/lib/ledgerApi.ts`, `frontend/src/lib/scope.ts`
   - used by: `frontend/src/App.tsx`, `frontend/src/components/Charts.tsx`, `frontend/src/components/Header.tsx`, `frontend/src/components/InsightPages.tsx`, `frontend/src/components/LedgerMeta.tsx`, `frontend/src/components/LedgerPanels.tsx`
@@ -164,7 +164,7 @@ scripts -> ml  (3)
   - used by: `frontend/src/components/AuditPage.tsx`, `frontend/src/components/DetailPages.tsx`, `frontend/src/components/LedgerPanels.tsx`
 - `frontend/src/lib/authApi.ts`: Provides API client functions for login, logout, profile, permissions, and sessions.
   - uses: `frontend/src/lib/ledgerApi.ts`
-  - used by: `frontend/src/App.tsx`, `frontend/src/components/ProfilePage.tsx`, `frontend/src/lib/session.ts`
+  - used by: `frontend/src/App.tsx`, `frontend/src/components/InvestigatorsPage.tsx`, `frontend/src/components/ProfilePage.tsx`, `frontend/src/lib/session.ts`
 - `frontend/src/lib/csv.ts`: Turns table rows into CSV text and downloads it as a dated vigilia-<name>.csv file.
   - used by: `frontend/src/components/Notice.tsx`
 - `frontend/src/lib/forceLayout.ts`: Computes deterministic force-directed graph node coordinates using Fruchterman-Reingold layout.
@@ -175,8 +175,11 @@ scripts -> ml  (3)
   - used by: `frontend/src/components/TransactionGraph.tsx`
 - `frontend/src/lib/graphApi.ts`: Provides API client functions and error types for the graph explorer endpoints.
   - used by: `frontend/src/components/GraphExplorerPage.tsx`
+- `frontend/src/lib/investigatorsApi.ts`: Typed client and row-mapping helpers for the /v1/investigators endpoints.
+  - uses: `frontend/src/data/types.ts`, `frontend/src/lib/alertsApi.ts`, `frontend/src/lib/ledgerApi.ts`
+  - used by: `frontend/src/components/InvestigatorsPage.tsx`
 - `frontend/src/lib/ledgerApi.ts`: Defines ledger API types, constants, and shared request helpers.
-  - used by: `frontend/src/components/AuditPage.tsx`, `frontend/src/components/CustomersPage.tsx`, `frontend/src/components/DetailPages.tsx`, `frontend/src/components/Header.tsx`, `frontend/src/components/InsightPages.tsx`, `frontend/src/components/LedgerPanels.tsx`, `frontend/src/components/LedgerParts.tsx`, `frontend/src/components/ProfilePage.tsx`, `frontend/src/components/SignInPage.tsx`, `frontend/src/components/TransactionsPage.tsx`, `frontend/src/components/useLedger.ts`, `frontend/src/lib/alertsApi.ts`, `frontend/src/lib/analyticsApi.ts`, `frontend/src/lib/auditApi.ts`, `frontend/src/lib/authApi.ts`, `frontend/src/lib/session.ts`
+  - used by: `frontend/src/components/AuditPage.tsx`, `frontend/src/components/CustomersPage.tsx`, `frontend/src/components/DetailPages.tsx`, `frontend/src/components/Header.tsx`, `frontend/src/components/InsightPages.tsx`, `frontend/src/components/LedgerPanels.tsx`, `frontend/src/components/LedgerParts.tsx`, `frontend/src/components/ProfilePage.tsx`, `frontend/src/components/SignInPage.tsx`, `frontend/src/components/TransactionsPage.tsx`, `frontend/src/components/useLedger.ts`, `frontend/src/lib/alertsApi.ts`, `frontend/src/lib/analyticsApi.ts`, `frontend/src/lib/auditApi.ts`, `frontend/src/lib/authApi.ts`, `frontend/src/lib/investigatorsApi.ts`, `frontend/src/lib/session.ts`
 - `frontend/src/lib/ops.ts`: Provides pure helper functions for date sorting, dirty checking, and capacity tones.
   - used by: `frontend/src/components/DetailPages.tsx`, `frontend/src/components/InvestigatorsPage.tsx`, `frontend/src/components/ProfilePage.tsx`, `frontend/src/components/ReportsPage.tsx`, `frontend/src/components/RulesPage.tsx`, `frontend/src/components/SettingsPage.tsx`, `frontend/src/components/WorkspaceLoadingPage.tsx`, `frontend/src/components/useTable.ts`
 - `frontend/src/lib/queue.ts`: Provides pure helpers for searching, filtering, ranking, and selecting queue items.
@@ -214,14 +217,14 @@ scripts -> ml  (3)
 
 - `src/vigilia/api/__init__.py`: Presentation layer , FastAPI routers/schemas only.
 - `src/vigilia/api/main.py`: FastAPI entrypoint.
-  - uses: `src/vigilia/api/middleware.py`, `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/routers/analytics.py`, `src/vigilia/api/v1/routers/audit.py`, `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/api/v1/routers/graph.py`, `src/vigilia/api/v1/routers/ingest.py`, `src/vigilia/api/v1/routers/ledger.py`, `src/vigilia/shared/logging.py`
+  - uses: `src/vigilia/api/middleware.py`, `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/routers/analytics.py`, `src/vigilia/api/v1/routers/audit.py`, `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/api/v1/routers/graph.py`, `src/vigilia/api/v1/routers/ingest.py`, `src/vigilia/api/v1/routers/investigators.py`, `src/vigilia/api/v1/routers/ledger.py`, `src/vigilia/shared/logging.py`
 - `src/vigilia/api/middleware.py`: Adds HTTP security headers such as CSP and HSTS to API responses.
   - used by: `src/vigilia/api/main.py`
 - `src/vigilia/api/v1/__init__.py`: Empty package initialization file for the v1 API module.
 - `src/vigilia/api/v1/routers/__init__.py`: Empty package initialization file for v1 API routers.
 - `src/vigilia/api/v1/routers/alerts.py`: Defines FastAPI router endpoints for listing and managing alerts.
   - uses: `src/vigilia/api/v1/schemas/alerts.py`, `src/vigilia/api/v1/schemas/ledger.py`, `src/vigilia/api/v1/security.py`, `src/vigilia/domain/alerts/__init__.py`, `src/vigilia/domain/audit/__init__.py`, `src/vigilia/domain/auth/__init__.py`, `src/vigilia/infra/db/__init__.py`
-  - used by: `src/vigilia/api/main.py`
+  - used by: `src/vigilia/api/main.py`, `src/vigilia/api/v1/routers/investigators.py`
 - `src/vigilia/api/v1/routers/analytics.py`: Dashboard analytics: the Overview, risk map, risk trend, scope options and.
   - uses: `src/vigilia/api/v1/schemas/analytics.py`, `src/vigilia/api/v1/security.py`, `src/vigilia/domain/analytics/__init__.py`, `src/vigilia/domain/auth/__init__.py`, `src/vigilia/domain/ledger/__init__.py`, `src/vigilia/infra/db/__init__.py`
   - used by: `src/vigilia/api/main.py`
@@ -237,13 +240,16 @@ scripts -> ml  (3)
 - `src/vigilia/api/v1/routers/ingest.py`: Live transaction-ingestion endpoint.
   - uses: `src/vigilia/api/v1/schemas/ingest.py`, `src/vigilia/api/v1/security.py`, `src/vigilia/domain/auth/__init__.py`, `src/vigilia/domain/graph/store.py`, `src/vigilia/infra/graph/__init__.py`
   - used by: `src/vigilia/api/main.py`
+- `src/vigilia/api/v1/routers/investigators.py`: FastAPI router for listing investigator workload and auto-assigning open alerts.
+  - uses: `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/schemas/alerts.py`, `src/vigilia/api/v1/schemas/investigators.py`, `src/vigilia/api/v1/security.py`, `src/vigilia/domain/alerts/__init__.py`, `src/vigilia/domain/auth/__init__.py`, `src/vigilia/domain/investigators/__init__.py`, `src/vigilia/infra/db/__init__.py`
+  - used by: `src/vigilia/api/main.py`
 - `src/vigilia/api/v1/routers/ledger.py`: Ledger endpoints behind the dashboard's Transactions and Customers pages.
   - uses: `src/vigilia/api/v1/schemas/ledger.py`, `src/vigilia/api/v1/security.py`, `src/vigilia/domain/auth/__init__.py`, `src/vigilia/domain/ledger/__init__.py`, `src/vigilia/infra/db/__init__.py`
   - used by: `src/vigilia/api/main.py`
 - `src/vigilia/api/v1/schemas/__init__.py`: Empty package initialization file for v1 API schemas.
 - `src/vigilia/api/v1/schemas/alerts.py`: Defines Pydantic response and request schemas for alert API endpoints.
   - uses: `src/vigilia/api/v1/schemas/ledger.py`, `src/vigilia/domain/alerts/__init__.py`
-  - used by: `src/vigilia/api/v1/routers/alerts.py`
+  - used by: `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/routers/investigators.py`, `src/vigilia/api/v1/schemas/investigators.py`
 - `src/vigilia/api/v1/schemas/analytics.py`: Response schemas for the dashboard analytics endpoints.
   - uses: `src/vigilia/domain/analytics/__init__.py`
   - used by: `src/vigilia/api/v1/routers/analytics.py`
@@ -259,12 +265,15 @@ scripts -> ml  (3)
 - `src/vigilia/api/v1/schemas/ingest.py`: Request schemas for the live transaction-ingestion endpoint.
   - uses: `src/vigilia/domain/graph/store.py`
   - used by: `src/vigilia/api/v1/routers/ingest.py`
+- `src/vigilia/api/v1/schemas/investigators.py`: Pydantic request and response schemas for the investigators endpoints.
+  - uses: `src/vigilia/api/v1/schemas/alerts.py`, `src/vigilia/domain/investigators/__init__.py`
+  - used by: `src/vigilia/api/v1/routers/investigators.py`
 - `src/vigilia/api/v1/schemas/ledger.py`: Response schemas for the ledger endpoints (Transactions / Customers pages).
   - uses: `src/vigilia/domain/ledger/__init__.py`
   - used by: `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/routers/ledger.py`, `src/vigilia/api/v1/schemas/alerts.py`
 - `src/vigilia/api/v1/security.py`: Who is calling, and may they: the session cookie and permission checks.
   - uses: `src/vigilia/domain/audit/__init__.py`, `src/vigilia/domain/auth/__init__.py`, `src/vigilia/infra/db/__init__.py`
-  - used by: `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/routers/analytics.py`, `src/vigilia/api/v1/routers/audit.py`, `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/api/v1/routers/graph.py`, `src/vigilia/api/v1/routers/ingest.py`, `src/vigilia/api/v1/routers/ledger.py`
+  - used by: `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/routers/analytics.py`, `src/vigilia/api/v1/routers/audit.py`, `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/api/v1/routers/graph.py`, `src/vigilia/api/v1/routers/ingest.py`, `src/vigilia/api/v1/routers/investigators.py`, `src/vigilia/api/v1/routers/ledger.py`
 
 ### src/vigilia/domain
 
@@ -272,7 +281,7 @@ scripts -> ml  (3)
   - used by: `src/vigilia/infra/db/alerts_repo.py`
 - `src/vigilia/domain/alerts/__init__.py`: Defines core alert domain enums, SLA durations, and severity mapping helpers.
   - uses: `src/vigilia/domain/audit/__init__.py`, `src/vigilia/domain/ledger/__init__.py`
-  - used by: `scripts/run_detector.py`, `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/schemas/alerts.py`, `src/vigilia/infra/db/alerts_repo.py`
+  - used by: `scripts/run_detector.py`, `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/routers/investigators.py`, `src/vigilia/api/v1/schemas/alerts.py`, `src/vigilia/domain/investigators/__init__.py`, `src/vigilia/infra/db/alerts_repo.py`, `src/vigilia/infra/db/investigators_repo.py`
 - `src/vigilia/domain/alerts/rules.py`: Defines AML detection rule constants, thresholds, and finding builder helpers.
   - used by: `scripts/run_detector.py`, `src/vigilia/infra/db/alerts_repo.py`
 - `src/vigilia/domain/analytics/__init__.py`: Ledger analytics: the Overview, risk map and risk trend read side.
@@ -282,12 +291,15 @@ scripts -> ml  (3)
   - used by: `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/routers/audit.py`, `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/api/v1/schemas/audit.py`, `src/vigilia/api/v1/security.py`, `src/vigilia/domain/alerts/__init__.py`, `src/vigilia/domain/auth/__init__.py`, `src/vigilia/infra/db/alerts_repo.py`, `src/vigilia/infra/db/audit_repo.py`, `src/vigilia/infra/db/auth_repo.py`, `src/vigilia/infra/db/users.py`
 - `src/vigilia/domain/auth/__init__.py`: Authentication and authorization rules, independent of storage and HTTP.
   - uses: `src/vigilia/domain/audit/__init__.py`
-  - used by: `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/routers/analytics.py`, `src/vigilia/api/v1/routers/audit.py`, `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/api/v1/routers/graph.py`, `src/vigilia/api/v1/routers/ingest.py`, `src/vigilia/api/v1/routers/ledger.py`, `src/vigilia/api/v1/schemas/auth.py`, `src/vigilia/api/v1/security.py`, `src/vigilia/infra/db/auth_repo.py`, `src/vigilia/infra/db/users.py`, `src/vigilia/infra/login_attempts.py`
+  - used by: `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/routers/analytics.py`, `src/vigilia/api/v1/routers/audit.py`, `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/api/v1/routers/graph.py`, `src/vigilia/api/v1/routers/ingest.py`, `src/vigilia/api/v1/routers/investigators.py`, `src/vigilia/api/v1/routers/ledger.py`, `src/vigilia/api/v1/schemas/auth.py`, `src/vigilia/api/v1/security.py`, `src/vigilia/infra/db/auth_repo.py`, `src/vigilia/infra/db/investigators_repo.py`, `src/vigilia/infra/db/users.py`, `src/vigilia/infra/login_attempts.py`
 - `src/vigilia/domain/graph/__init__.py`: Transaction graph domain interfaces , no driver imports here (see infra/graph).
 - `src/vigilia/domain/graph/query.py`: Read-only graph exploration: natural-language questions to Cypher.
   - used by: `src/vigilia/api/v1/routers/graph.py`, `src/vigilia/api/v1/schemas/graph.py`, `src/vigilia/infra/graph/memgraph_query.py`, `src/vigilia/infra/llm/anthropic_cypher.py`
 - `src/vigilia/domain/graph/store.py`: GraphStore interface , what the graph backend must support, not how.
   - used by: `src/vigilia/api/v1/routers/ingest.py`, `src/vigilia/api/v1/schemas/ingest.py`, `src/vigilia/infra/graph/memgraph_client.py`
+- `src/vigilia/domain/investigators/__init__.py`: Domain types, repository protocol, and load-balancing auto-assign planner for investigators.
+  - uses: `src/vigilia/domain/alerts/__init__.py`
+  - used by: `src/vigilia/api/v1/routers/investigators.py`, `src/vigilia/api/v1/schemas/investigators.py`, `src/vigilia/infra/db/investigators_repo.py`
 - `src/vigilia/domain/ledger/__init__.py`: Ledger read side: the bank's customers and its transaction event log.
   - used by: `src/vigilia/api/v1/routers/analytics.py`, `src/vigilia/api/v1/routers/ledger.py`, `src/vigilia/api/v1/schemas/ledger.py`, `src/vigilia/domain/alerts/__init__.py`, `src/vigilia/domain/analytics/__init__.py`, `src/vigilia/infra/db/alerts_repo.py`, `src/vigilia/infra/db/ledger_repo.py`
 - `src/vigilia/domain/whitelist/__init__.py`: Empty package initialization file for the whitelist domain module.
@@ -296,14 +308,14 @@ scripts -> ml  (3)
 
 - `src/vigilia/infra/__init__.py`: Infra layer , the only layer allowed to import psycopg2, boto3, etc.
 - `src/vigilia/infra/db/__init__.py`: Postgres access. The get_* factories are the only way application code.
-  - uses: `src/vigilia/infra/db/alerts_repo.py`, `src/vigilia/infra/db/analytics_repo.py`, `src/vigilia/infra/db/audit_repo.py`, `src/vigilia/infra/db/auth_repo.py`, `src/vigilia/infra/db/config.py`, `src/vigilia/infra/db/ledger_repo.py`, `src/vigilia/infra/db/pool.py`
-  - used by: `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/routers/analytics.py`, `src/vigilia/api/v1/routers/audit.py`, `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/api/v1/routers/ledger.py`, `src/vigilia/api/v1/security.py`, `src/vigilia/infra/db/users.py`
+  - uses: `src/vigilia/infra/db/alerts_repo.py`, `src/vigilia/infra/db/analytics_repo.py`, `src/vigilia/infra/db/audit_repo.py`, `src/vigilia/infra/db/auth_repo.py`, `src/vigilia/infra/db/config.py`, `src/vigilia/infra/db/investigators_repo.py`, `src/vigilia/infra/db/ledger_repo.py`, `src/vigilia/infra/db/pool.py`
+  - used by: `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/routers/analytics.py`, `src/vigilia/api/v1/routers/audit.py`, `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/api/v1/routers/investigators.py`, `src/vigilia/api/v1/routers/ledger.py`, `src/vigilia/api/v1/security.py`, `src/vigilia/infra/db/users.py`
 - `src/vigilia/infra/db/alerts_repo.py`: Implements PostgreSQL queries and repository logic for alerts and ledger scanning.
   - uses: `src/vigilia/domain/__init__.py`, `src/vigilia/domain/alerts/__init__.py`, `src/vigilia/domain/alerts/rules.py`, `src/vigilia/domain/audit/__init__.py`, `src/vigilia/domain/ledger/__init__.py`, `src/vigilia/infra/db/audit_repo.py`, `src/vigilia/infra/db/ledger_repo.py`, `src/vigilia/infra/db/loader.py`, `src/vigilia/infra/db/pool.py`
   - used by: `scripts/run_detector.py`, `src/vigilia/infra/db/__init__.py`
 - `src/vigilia/infra/db/analytics_repo.py`: Postgres implementation of domain.analytics.LedgerAnalytics.
   - uses: `src/vigilia/domain/analytics/__init__.py`, `src/vigilia/infra/db/ledger_repo.py`
-  - used by: `src/vigilia/infra/db/__init__.py`
+  - used by: `src/vigilia/infra/db/__init__.py`, `src/vigilia/infra/db/investigators_repo.py`
 - `src/vigilia/infra/db/audit_repo.py`: PostgresAuditLog: domain.audit.AuditLog on the audit_events table.
   - uses: `src/vigilia/domain/audit/__init__.py`, `src/vigilia/infra/db/pool.py`
   - used by: `src/vigilia/infra/db/__init__.py`, `src/vigilia/infra/db/alerts_repo.py`, `src/vigilia/infra/db/auth_repo.py`
@@ -312,6 +324,9 @@ scripts -> ml  (3)
   - used by: `src/vigilia/infra/db/__init__.py`
 - `src/vigilia/infra/db/config.py`: Where the Postgres database is.
   - used by: `scripts/run_detector.py`, `src/vigilia/infra/db/__init__.py`, `src/vigilia/infra/db/loader.py`, `src/vigilia/infra/db/migrate.py`
+- `src/vigilia/infra/db/investigators_repo.py`: Postgres repository aggregating active investigator workload and SLA breaches.
+  - uses: `src/vigilia/domain/alerts/__init__.py`, `src/vigilia/domain/auth/__init__.py`, `src/vigilia/domain/investigators/__init__.py`, `src/vigilia/infra/db/analytics_repo.py`, `src/vigilia/infra/db/pool.py`
+  - used by: `src/vigilia/infra/db/__init__.py`
 - `src/vigilia/infra/db/ledger_repo.py`: Postgres implementation of domain.ledger.LedgerReader.
   - uses: `src/vigilia/domain/ledger/__init__.py`
   - used by: `src/vigilia/infra/db/__init__.py`, `src/vigilia/infra/db/alerts_repo.py`, `src/vigilia/infra/db/analytics_repo.py`
@@ -328,7 +343,7 @@ scripts -> ml  (3)
 - `src/vigilia/infra/db/migrations/versions/0004_alerts.py`: Alembic migration creating the alerts and alert_transactions tables and trigger function.
 - `src/vigilia/infra/db/migrations/versions/0005_graph_ingest_permissions.py`: Alembic migration adding graph read, ingest write permissions, and admin role.
 - `src/vigilia/infra/db/pool.py`: Read-write Postgres connections for auth and the audit log.
-  - used by: `src/vigilia/infra/db/__init__.py`, `src/vigilia/infra/db/alerts_repo.py`, `src/vigilia/infra/db/audit_repo.py`, `src/vigilia/infra/db/auth_repo.py`
+  - used by: `src/vigilia/infra/db/__init__.py`, `src/vigilia/infra/db/alerts_repo.py`, `src/vigilia/infra/db/audit_repo.py`, `src/vigilia/infra/db/auth_repo.py`, `src/vigilia/infra/db/investigators_repo.py`
 - `src/vigilia/infra/db/rollups.py`: Incremental maintenance of the ledger rollups (migration 0002).
   - used by: `src/vigilia/infra/db/loader.py`
 - `src/vigilia/infra/db/users.py`: Create a dashboard user. There is no default account and no sign-up page:.

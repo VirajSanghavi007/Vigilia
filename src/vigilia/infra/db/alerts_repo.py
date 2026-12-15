@@ -76,6 +76,8 @@ def filter_sql(filters: alerts.AlertFilter) -> tuple[str, list]:
     if filters.customer_id is not None:
         clauses.append("a.customer_id = %s")
         params.append(filters.customer_id)
+    if filters.unassigned_only:
+        clauses.append("a.assignee IS NULL")
     return (" WHERE " + " AND ".join(clauses) if clauses else ""), params
 
 
