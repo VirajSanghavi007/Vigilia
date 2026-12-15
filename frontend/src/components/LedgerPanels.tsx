@@ -61,6 +61,16 @@ export function LoadGate<T>({ load, what, children }: { load: Load<T>; what: str
   return <>{children(load.data)}</>;
 }
 
+/** A titled panel whose data is still loading or failed: says which, never an empty box. */
+export function PendingCard<T>({ title, load, what }: { title: string; load: Load<T>; what: string }) {
+  return (
+    <div className="card" role="region" aria-label={title}>
+      <h2>{title}</h2>
+      <LoadGate load={load} what={what}>{() => null}</LoadGate>
+    </div>
+  );
+}
+
 /** A panel the API cannot fill until the detector exists. */
 export function NotAvailableCard({ title, sub, panels = [] }: { title: string; sub?: string; panels?: string[] }) {
   return (

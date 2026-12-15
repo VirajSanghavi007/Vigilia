@@ -7,6 +7,7 @@ from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
+from tests.auth_fakes import FakeAuditLog
 
 from vigilia.api.main import app
 from vigilia.domain.analytics import (
@@ -21,8 +22,9 @@ from vigilia.domain.analytics import (
     SearchHit,
     TrendPoint,
 )
+from vigilia.domain.audit import ACCESS_DENIED
 from vigilia.domain.ledger import LedgerUnavailable
-from vigilia.infra.db import get_ledger_analytics
+from vigilia.infra.db import get_audit_log, get_ledger_analytics
 
 LAST = date(2026, 1, 15)
 BIG = 2**62 + 1
@@ -162,14 +164,20 @@ class TestPermissions:
          "/v1/scope-options", "/v1/search?q=1"],
     )  # fmt: skip
     def test_needs_ledger_read(self, sign_in, path):
+        # The 403 is audited: keep that write in memory, never on whatever
+        # Postgres happens to be running (a real one made this flaky).
+        audit = FakeAuditLog()
         f = use(FakeAnalytics())
+        app.dependency_overrides[get_audit_log] = lambda: audit
         try:
             sign_in("audit:read")
             r = TestClient(app).get(path)
         finally:
             app.dependency_overrides.pop(get_ledger_analytics, None)
+            app.dependency_overrides.pop(get_audit_log, None)
         assert r.status_code == 403
         assert f.scopes == [] and f.searched == []
+        assert audit.actions() == [ACCESS_DENIED]
 
     def test_signed_out_is_401(self):
         f = use(FakeAnalytics())

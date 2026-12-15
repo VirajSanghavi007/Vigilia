@@ -614,7 +614,7 @@ def simulate_corporate(ctx: ShardContext, i: int, buf: TxBuffer, seed: int) -> N
 
     # Quarterly estimated income tax: 15 Jan / Apr / Jun / Sep (IRS Form 1120-W schedule).
     qdays = []
-    for m_idx, start_day in enumerate(cal.month_start):
+    for start_day in cal.month_start:
         cm = int(cal.calendar_month[start_day])
         if cm in (1, 4, 6, 9):
             qdays.append(start_day + 14)

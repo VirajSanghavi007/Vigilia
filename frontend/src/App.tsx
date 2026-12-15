@@ -22,7 +22,7 @@ import {
 import { NotificationsPage, RiskMapPage, RiskTrendPage, TypologiesPage } from "./components/InsightPages";
 import { LedgerMetaProvider } from "./components/LedgerMeta";
 import {
-  HourlyVolume, Hotspots, LedgerRiskTrend, LoadGate, NotAvailableCard, RecentActivity, useDashboard, useLedgerScopeOptions, useRiskTrend,
+  HourlyVolume, Hotspots, LedgerRiskTrend, LoadGate, NotAvailableCard, PendingCard, RecentActivity, useDashboard, useLedgerScopeOptions, useRiskTrend,
 } from "./components/LedgerPanels";
 import { ScopeProvider } from "./components/ScopeContext";
 import { SessionGate } from "./components/SignInPage";
@@ -86,12 +86,12 @@ function Overview() {
       </LoadGate>
       <section className="grid-3">
         <LedgerRiskTrend load={trend} />
-        {dash.status === "ok" ? <HourlyVolume d={dash.data} /> : <div className="card" />}
+        {dash.status === "ok" ? <HourlyVolume d={dash.data} /> : <PendingCard title="Transaction monitoring" load={dash} what="volume by hour" />}
         <NotAvailableCard title="Alert severity" sub="Alerts by severity" />
       </section>
       <section className="grid-3 even">
         <NotAvailableCard title="Alert typology breakdown" sub="Alerts by money-laundering pattern" />
-        {dash.status === "ok" ? <Hotspots d={dash.data} /> : <div className="card" />}
+        {dash.status === "ok" ? <Hotspots d={dash.data} /> : <PendingCard title="Geographic risk" load={dash} what="jurisdictions" />}
         <RecentActivity />
       </section>
       <NotAvailableCard title="Top alerts" sub="Highest-risk alerts in the current filters" panels={unavailable} />
