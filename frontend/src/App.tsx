@@ -1,8 +1,6 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { AlertQueuePage } from "./components/AlertQueuePage";
-import { AlertsTable } from "./components/AlertsTable";
-import { AlertSeverity, RiskTrend, TransactionMonitoring } from "./components/Charts";
 import { Header } from "./components/Header";
 import { Kpis } from "./components/Kpis";
 import { AuditPage } from "./components/AuditPage";
@@ -22,15 +20,19 @@ import {
   AccessRequestPage, AssignmentPolicyPage, ConfigPolicyPage, CustomerReviewsPage, ModelDetailsPage, ReportSchedulesPage, SupportPage,
 } from "./components/InfoPages";
 import { NotificationsPage, RiskMapPage, RiskTrendPage, TypologiesPage } from "./components/InsightPages";
-import { CaseActivity, GeographicRisk, TypologyBreakdown } from "./components/Panels";
-import { ScopeProvider, useScope } from "./components/ScopeContext";
+import { LedgerMetaProvider } from "./components/LedgerMeta";
+import {
+  HourlyVolume, Hotspots, LedgerRiskTrend, LoadGate, NotAvailableCard, RecentActivity, useDashboard, useLedgerScopeOptions, useRiskTrend,
+} from "./components/LedgerPanels";
+import { ScopeProvider } from "./components/ScopeContext";
 import { SessionGate } from "./components/SignInPage";
 import { Sidebar } from "./components/Sidebar";
 import { getDashboard } from "./data/mock";
 import { getAlertQueue, getCases } from "./data/queue";
 import { caseStats } from "./lib/queue";
 import { scopeOptionsFrom } from "./lib/records";
-import { scopeOfAlert, scopeOfCase, scopeOfQueueAlert, trendInRange } from "./lib/scope";
+import { kpiCards, periodLabel } from "./lib/analyticsApi";
+import { scopeOfAlert, scopeOfCase, scopeOfQueueAlert } from "./lib/scope";
 import { roleLabel } from "./lib/authApi";
 import { signOut, useSession } from "./lib/session";
 import { paths } from "./routes";
@@ -68,26 +70,31 @@ const scopeOptions: ScopeOptions = scopeOptionsFrom([
   ...getDashboard().alerts.map(scopeOfAlert),
 ]);
 
-// The overview reads the scope itself so the risk trend follows the date range.
-function Overview({ scopeOptions }: { scopeOptions: ScopeOptions }) {
-  const d = getDashboard();
-  const { scope } = useScope();
-  const [query, setQuery] = useState("");
+// The overview is computed from the raw ledger for the workspace scope.
+// Alert-backed panels say they are waiting on the detector instead of
+// showing numbers: there are no alerts until ROADMAP step 6 exists.
+function Overview() {
+  const dash = useDashboard();
+  const trend = useRiskTrend();
+  const options = useLedgerScopeOptions();
+  const unavailable = dash.status === "ok" ? dash.data.unavailable : [];
   return (
     <>
-      <Header pill={`${d.slaBreaches} SLA breaches`} refreshedMinsAgo={d.refreshedMinsAgo} query={query} onQuery={setQuery} scopeOptions={scopeOptions} />
-      <Kpis kpis={d.kpis} />
+      <Header pill={dash.status === "ok" ? periodLabel(dash.data.scope.period) : "Live ledger"} pillTone="teal" scopeOptions={options} />
+      <LoadGate load={dash} what="the ledger overview">
+        {(d) => <Kpis kpis={kpiCards(d)} />}
+      </LoadGate>
       <section className="grid-3">
-        <RiskTrend data={trendInRange(d.riskTrend, scope)} />
-        <TransactionMonitoring data={d.volumeByHour} total={d.volumeTotal} delta={d.volumeDelta} />
-        <AlertSeverity data={d.severity} note={d.severityNote} />
+        <LedgerRiskTrend load={trend} />
+        {dash.status === "ok" ? <HourlyVolume d={dash.data} /> : <div className="card" />}
+        <NotAvailableCard title="Alert severity" sub="Alerts by severity" />
       </section>
       <section className="grid-3 even">
-        <TypologyBreakdown data={d.typologies} coverage={d.typologyCoverage} />
-        <GeographicRisk hotspots={d.hotspots} elevated={d.elevatedJurisdictions} newAlerts={d.newGeoAlerts} />
-        <CaseActivity items={d.activity} today={d.activityToday} />
+        <NotAvailableCard title="Alert typology breakdown" sub="Alerts by money-laundering pattern" />
+        {dash.status === "ok" ? <Hotspots d={dash.data} /> : <div className="card" />}
+        <RecentActivity />
       </section>
-      <AlertsTable alerts={d.alerts} highRisk={d.highRiskAlerts} query={query} />
+      <NotAvailableCard title="Top alerts" sub="Highest-risk alerts in the current filters" panels={unavailable} />
     </>
   );
 }
@@ -110,10 +117,12 @@ export default function App() {
   const shell = (
     <SessionGate>
       <ScopeProvider>
-        <div className="shell">
-          <SignedInSidebar />
-          <main className="main"><Outlet /></main>
-        </div>
+        <LedgerMetaProvider>
+          <div className="shell">
+            <SignedInSidebar />
+            <main className="main"><Outlet /></main>
+          </div>
+        </LedgerMetaProvider>
       </ScopeProvider>
     </SessionGate>
   );
@@ -122,7 +131,7 @@ export default function App() {
     <Routes>
       <Route path={paths.landing} element={<LandingPage />} />
       <Route element={shell}>
-        <Route path={paths.overview} element={<Overview scopeOptions={scopeOptions} />} />
+        <Route path={paths.overview} element={<Overview />} />
         <Route path={paths.alerts} element={
           <>
             <Header
@@ -161,9 +170,9 @@ export default function App() {
         <Route path={`${paths.reports}/:id`} element={<ReportDetailPage refreshedMinsAgo={r} />} />
         <Route path={`${paths.audit}/:id`} element={<AuditDetailPage refreshedMinsAgo={r} />} />
         <Route path={paths.notifications} element={<NotificationsPage refreshedMinsAgo={r} />} />
-        <Route path={paths.typologies} element={<TypologiesPage refreshedMinsAgo={r} />} />
-        <Route path={paths.riskMap} element={<RiskMapPage refreshedMinsAgo={r} scopeOptions={scopeOptions} />} />
-        <Route path={paths.riskTrend} element={<RiskTrendPage refreshedMinsAgo={r} scopeOptions={scopeOptions} />} />
+        <Route path={paths.typologies} element={<TypologiesPage />} />
+        <Route path={paths.riskMap} element={<RiskMapPage />} />
+        <Route path={paths.riskTrend} element={<RiskTrendPage />} />
         <Route path={paths.accessRequest} element={<AccessRequestPage refreshedMinsAgo={r} />} />
         <Route path={paths.support} element={<SupportPage refreshedMinsAgo={r} />} />
         <Route path={paths.configPolicy} element={<ConfigPolicyPage refreshedMinsAgo={r} />} />

@@ -12,7 +12,7 @@ transactions alike, so time of day can never separate the classes by itself.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 import numpy as np
 
@@ -145,7 +145,7 @@ def build_calendar(start: date, months: int) -> Calendar:
     month = np.array([(d.year - start.year) * 12 + d.month - start.month for d in dates], dtype=np.int16)
     business = np.array([d.weekday() < 5 and d not in holidays for d in dates])
     month_start = np.flatnonzero(np.r_[True, month[1:] != month[:-1]])
-    day0 = int(datetime(start.year, start.month, start.day, tzinfo=timezone.utc).timestamp()) + LOCAL_UTC_OFFSET_S
+    day0 = int(datetime(start.year, start.month, start.day, tzinfo=UTC).timestamp()) + LOCAL_UTC_OFFSET_S
     return Calendar(
         start=start,
         n_days=n_days,

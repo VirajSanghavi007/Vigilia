@@ -50,9 +50,15 @@ What exists today: `/health`, `/v1/ingest/{transaction,edge}[/batch]` (writes to
    **Done 2026-11-09 (auth events):** `audit_events` is append-only (trigger rejects UPDATE, DELETE and TRUNCATE) and hash-chained: each row stores SHA-256 over a versioned canonical form of its fields plus the previous row's hash; appends serialise on an advisory lock so IDs have no gaps. Login, failed login (with the real reason), logout, session revoke, 403 access denied and user creation are recorded; if the audit write fails, the request fails with 503 rather than going ahead unrecorded. `GET /v1/audit`, `/v1/audit/{id}` (row check against its own hash and its predecessor) and `/v1/audit/verify` (whole chain) need `audit:read`; the Audit pages read them.
    **Still open:** the chain cannot show rows cut from the end on its own; that needs the head hash kept elsewhere (signed exports / external anchoring). Retention policy, monthly partitioning, request IDs, before/after on writes (no write endpoints exist yet). The mock alerts and cases still link to demo `EVT-` audit IDs.
 5. **Workspace scope filters as API parameters.** The header filters (date range, business unit, jurisdiction, typology, minimum score) are currently applied client-side by `lib/scope.ts`. Every list and aggregate endpoint takes the same filter set, so server-side counts match the page.
+   **Done 2026-11-30 (ledger-backed pages):** date range (`range=today|7d|mtd`, or `start`/`end`, resolved against the ledger's last day, not the wall clock), business unit (`unit` = customer type) and jurisdiction (`country`, ISO 3166 alpha-2) are API parameters on `/v1/dashboard`, `/v1/analytics/*`, `/v1/transactions`, `/v1/customers` and their summaries. `GET /v1/scope-options` lists the units and countries the ledger actually holds, so the header offers only real choices. Logic in `domain/analytics` (`build_scope`), SQL in `infra/db/analytics_repo.py`.
+   **Still open:** typology and minimum score need the detector (step 6); the header hides those two filters on ledger-backed pages instead of filtering client-side. The mock-backed pages still filter through `lib/scope.ts`.
 6. **List conventions.** Server-side pagination, sorting and tab counts (`tabCounts` on every list page), free-text search (the header search box; global search is currently unwired), and **Export** (8 pages have an Export button; exports are permission-checked and audited, and the audit page expects "CSV + signed manifest").
+   **Done 2026-11-30 (partly):** global search is wired: `GET /v1/search?q=` finds a transaction or customer by exact ID (IDs only, at most 10 hits); one hit opens the Transactions or Customers page with `?q=` seeded, several are listed. Transactions and Customers already had server-side keyset pagination and search.
+   **Still open:** Customers sort (`sort=last_tx|tx_count|id`) is not implemented; free-text (name) search; server-side tab counts; Export (permission check, audit event, CSV + signed manifest).
 7. **Time.** All timestamps stored and returned in UTC; the UI's "SLA overdue · 32m", "6h remaining", "8 min ago" are computed from `due_at` / `detected_at`, not stored strings. The mock data is frozen at Sep 28, 2026 (`TODAY` in `lib/scope.ts`); that goes away.
 8. **"Last refreshed" indicator.** Every page header shows "refreshed N min ago". Decide polling vs. push (SSE/WebSocket) for the queue and notifications.
+   **Done 2026-11-30 (manual refresh):** the header shows "Data as of <ledger's last day>" and "refreshed N min ago"; the refresh button refetches every ledger panel on the page (a nonce in each request key).
+   **Still open:** polling vs. push for the queue and notifications.
 
 ### 14.1 Overview dashboard (`/overview`, `getDashboard()` in `data/mock.ts`)
 
@@ -60,6 +66,8 @@ What exists today: `/health`, `/v1/ingest/{transaction,edge}[/batch]` (writes to
 - **DB / aggregates:** KPIs (transaction volume, flagged count, high-risk alerts, open cases, false-positive rate) with period-over-period deltas; risk trend series; volume by hour; alerts by severity; alerts by typology with coverage; jurisdiction hotspots and elevated-jurisdiction count; recent activity feed (from `audit_events`); top alerts. Likely materialised views or a periodic aggregation job rather than live scans of the transaction log.
 - **Model:** the risk score behind "flagged" / "high-risk"; false-positive rate needs analyst dispositions (see 14.2 feedback loop), so it cannot be computed from the model alone.
 - **Reference data:** `jurisdiction_risk` list (which countries are "elevated-risk"), versioned.
+- **Done 2026-11-30:** `GET /v1/dashboard?{range,unit,country}` returns KPIs (transactions, volume, cross-border count, active customers) with the previous equal-length period for deltas, volume by hour (24 buckets, UTC), jurisdiction hotspots (activity and the high-risk-tier share of volume, by the owning account's country), and an `unavailable` list naming the alert-backed panels. The Overview page shows these, the risk trend (14.14), and recent activity from `GET /v1/audit?limit=8` ("Needs audit:read" on a 403). Latency in docs/BENCHMARK.md step 13c.
+- **Still open:** flagged count, high-risk alerts, open cases, false-positive rate, SLA breaches, alerts by severity and typology, top alerts: all need the detector (step 6) and are shown as "Not available yet". `jurisdiction_risk` reference data does not exist; "high risk" today means the customer's KYC risk tier. 7d and the unscoped month miss the 500 ms p50 target (needs a daily rollup by unit and country).
 
 ### 14.2 Alert queue (`/alerts`) and alert detail (`/alerts/:id`)
 
@@ -152,6 +160,8 @@ What exists today: `/health`, `/v1/ingest/{transaction,edge}[/batch]` (writes to
 - **API:** `GET /v1/analytics/typologies?{scope}` (alerts per typology, share, detecting rules), `GET /v1/analytics/risk-by-jurisdiction?{scope}`, `GET /v1/analytics/risk-trend?{scope}` (series plus summary: peak day, first-to-last change).
 - **DB:** same aggregates as 14.1; jurisdiction requires country on customers/counterparties (14.0.1).
 - **Model:** typology per alert (14.2) is the input; without typology labels this page can only show rule-derived typologies.
+- **Done 2026-11-30:** `GET /v1/analytics/risk-by-jurisdiction` and `GET /v1/analytics/risk-trend` (daily volume split by the owning customer's risk tier, every day of the period filled, summary with peak high-risk day and first-to-last change); the Risk map and Risk trend pages read them.
+- **Still open:** `GET /v1/analytics/typologies` and the Typologies page need alerts with typologies (detector, step 6); the page says so instead of showing mock counts.
 
 ### 14.15 Suggested order (to respect step 13)
 

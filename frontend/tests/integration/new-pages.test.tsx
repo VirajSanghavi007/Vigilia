@@ -1,13 +1,14 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "../../src/App";
 import { audit } from "../../src/data/ops";
 import { getAlertQueue, getCases } from "../../src/data/queue";
 import { DEFAULT_SCOPE, inScope, scopeOfQueueAlert, type Scope } from "../../src/lib/scope";
 import { setThemePref, THEME_KEY } from "../../src/lib/theme";
 import { alertPath, auditPath, casePath, paths, reportPath, rulePath } from "../../src/routes";
+import { installFakeLedgerApi } from "../fakeLedgerApi";
 
 function Where() {
   return <output data-testid="where">{useLocation().pathname}</output>;
@@ -36,6 +37,7 @@ function expectQueue(s: Partial<Scope>) {
 }
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   setThemePref("system");
   localStorage.clear();
 });
@@ -146,64 +148,56 @@ describe("workspace filters", () => {
   });
 
   it("carry over from the overview to the alert queue", async () => {
+    installFakeLedgerApi();
     const user = at(paths.overview);
-    await user.selectOptions(screen.getByRole("combobox", { name: "Jurisdiction" }), "GH");
+    // The overview offers the ledger's own units; Corporate banking is one the queue also has.
+    await screen.findByRole("option", { name: "Corporate banking" });
+    await user.selectOptions(screen.getByRole("combobox", { name: "Business unit" }), "Corporate banking");
     await user.click(screen.getByRole("link", { name: /Alert queue/ }));
-    expect(screen.getByRole("combobox", { name: "Jurisdiction" })).toHaveValue("GH");
-    expectQueue({ jurisdiction: "GH" });
+    expect(screen.getByRole("combobox", { name: "Business unit" })).toHaveValue("Corporate banking");
+    expectQueue({ unit: "Corporate banking" });
   });
 });
 
 describe("risk trend page", () => {
-  const days = () => within(region("Daily alerts")).getAllByRole("row").length - 1;
+  const days = () => within(region("Daily volume")).getAllByRole("row").length - 1;
   it("follows the date range", async () => {
+    installFakeLedgerApi();
     const user = at(paths.riskTrend);
-    expect(days()).toBe(28);
-    expect(within(screen.getByRole("region", { name: "Trend summary" })).getByText("+117.1%")).toBeInTheDocument();
+    await waitFor(() => expect(days()).toBe(30), { timeout: 5000 });
+    expect(within(region("Trend summary")).getByText("Peak day")).toBeInTheDocument();
     await user.selectOptions(screen.getByRole("combobox", { name: "Date range" }), "7d");
-    expect(days()).toBe(7);
-    expect(h1()).toHaveTextContent("Sep 22 - Sep 28, 2026");
+    await waitFor(() => expect(days()).toBe(7));
+    expect(screen.getAllByText("Jan 24 to Jan 30, 2026").length).toBeGreaterThan(0);
     // Newest day first.
-    expect(within(region("Daily alerts")).getAllByRole("row")[1]).toHaveTextContent("Sep 28");
+    expect(within(region("Daily volume")).getAllByRole("row")[1]).toHaveTextContent("Jan 30, 2026");
     await user.selectOptions(screen.getByRole("combobox", { name: "Date range" }), "today");
-    expect(days()).toBe(1);
-    expect(within(region("Daily alerts")).getAllByRole("row")[1]).toHaveTextContent("Sep 28");
+    await waitFor(() => expect(days()).toBe(1));
+    expect(within(region("Daily volume")).getAllByRole("row")[1]).toHaveTextContent("Jan 30, 2026");
   });
 });
 
-describe("drill-downs into the alert queue", () => {
-  it("opens a typology's alerts", async () => {
-    const user = at(paths.typologies);
-    const row = within(region("Typology breakdown")).getByText("Structuring / smurfing").closest("tr")!;
-    expect(within(row).getByRole("link", { name: /TM-008/ })).toHaveAttribute("href", rulePath("TM-008"));
-    await user.click(within(row).getByRole("button", { name: /Open alerts/ }));
-    expect(where()).toBe(paths.alerts);
-    expect(screen.getByText(/Typology: Structuring \/ smurfing/)).toBeInTheDocument();
-    expectQueue({ typology: "Structuring / smurfing" });
+describe("ledger insight pages", () => {
+  it("risk map lists the ledger's jurisdictions and follows the filters", async () => {
+    const api = installFakeLedgerApi();
+    const user = at(paths.riskMap);
+    const table = () => within(region("Activity by jurisdiction"));
+    await waitFor(() => expect(table().getAllByRole("row")).toHaveLength(2), { timeout: 5000 });
+    expect(table().getAllByRole("row")[1]).toHaveTextContent(/^US30\$46\.5K/);
+    // No fake transaction belongs to a corporate customer.
+    await user.selectOptions(screen.getByRole("combobox", { name: "Business unit" }), "Corporate banking");
+    expect(await table().findByText("No transactions in the current filters.")).toBeInTheDocument();
+    const last = api.calls.filter((u) => u.pathname === "/v1/analytics/risk-by-jurisdiction").at(-1)!;
+    expect(last.searchParams.get("unit")).toBe("corporate");
+    // Alert counts are not invented.
+    expect(region("Activity by jurisdiction")).toHaveTextContent("Alert counts by jurisdiction need the detector");
   });
 
-  it("opens a jurisdiction's alerts from the risk map", async () => {
-    const user = at(paths.riskMap);
-    const rows = within(region("Alerts by jurisdiction")).getAllByRole("row").slice(1);
-    expect(rows).toHaveLength(new Set(getAlertQueue().alerts.map((a) => a.entityType.slice(0, 2))).size);
-    const ch = rows.find((r) => r.textContent?.startsWith("CH"))!;
-    await user.click(within(ch).getByRole("button", { name: /Open alerts/ }));
-    expect(where()).toBe(paths.alerts);
-    expect(screen.getByRole("combobox", { name: "Jurisdiction" })).toHaveValue("CH");
-    expectQueue({ jurisdiction: "CH" });
-  });
-
-  it("follows the filters and shows an empty state", async () => {
-    const user = at(paths.riskMap);
-    await user.selectOptions(screen.getByRole("combobox", { name: "Business unit" }), "Retail banking");
-    const codes = within(region("Alerts by jurisdiction")).getAllByRole("row").slice(1).map((r) => r.textContent?.slice(0, 2));
-    const retail = getAlertQueue().alerts.filter((a) => /individual/i.test(a.entityType)).map((a) => a.entityType.slice(0, 2));
-    expect(codes.sort()).toEqual([...new Set(retail)].sort());
-    await user.click(header().getByRole("button", { name: /More filters/ }));
-    // No retail customer is in the sanctions-proximity typology.
-    expect(expected({ unit: "Retail banking", typology: "Sanctions proximity" })).toEqual([]);
-    await user.selectOptions(screen.getByRole("combobox", { name: "Typology" }), "Sanctions proximity");
-    expect(region("Alerts by jurisdiction")).toHaveTextContent("No open alerts match the current filters.");
+  it("typologies says it needs the detector instead of showing counts", () => {
+    at(paths.typologies);
+    expect(h1()).toHaveTextContent("Typologies");
+    expect(region("Alerts by typology")).toHaveTextContent("Not available yet: needs the detector (ROADMAP step 6).");
+    expect(within(region("Alerts by typology")).queryByRole("table")).not.toBeInTheDocument();
   });
 });
 

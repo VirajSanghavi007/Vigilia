@@ -27,7 +27,8 @@ describe("graph explorer smoke", () => {
     const canvas = await screen.findByRole("group", { name: "Graph canvas" });
     expect(within(canvas).getAllByRole("button")).toHaveLength(2);
     expect(await within(screen.getByRole("region", { name: "Graph schema" })).findByText("SENT_TO")).toBeInTheDocument();
-    expect(fetchMock.mock.calls.map((c) => c[0]).sort()).toEqual(["/v1/graph/query", "/v1/graph/schema"]);
+    // The shell also asks for /v1/scope-options once; this test is about the graph calls.
+    expect(fetchMock.mock.calls.map((c) => c[0]).filter((u) => u.startsWith("/v1/graph/")).sort()).toEqual(["/v1/graph/query", "/v1/graph/schema"]);
     expect(errors).not.toHaveBeenCalled();
     errors.mockRestore();
   });

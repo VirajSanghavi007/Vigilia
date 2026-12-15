@@ -94,6 +94,6 @@ describe("routing", () => {
     at(path);
     expect(screen.queryByRole("navigation", { name: "Breadcrumb" })).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Jurisdiction" })).not.toBeInTheDocument();
-    expect(screen.getByText(/Data refreshed/)).toBeInTheDocument();
+    expect(screen.getByText(/Last refreshed/)).toBeInTheDocument();
   });
 });

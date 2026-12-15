@@ -3,6 +3,7 @@
 // page visited: Next pushes the server's next_cursor, Previous steps back.
 // Any change of query `key` (filters, search, sort) starts again at page 1.
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { LedgerApiError, type Page } from "../lib/ledgerApi";
 
 export type Load<T> =
@@ -52,4 +53,17 @@ export function useCursorPages<T>(key: string, pageSize: number, fetchPage: (cur
     },
     prev: () => { if (current.index > 0) setNav({ ...current, index: current.index - 1 }); },
   };
+}
+
+/**
+ * An ID search box seeded from `?q=` in the URL, so the header's global
+ * search can open a page already searched. A new `?q=` (searching again while
+ * on the page) replaces what is typed; typing does not touch the URL.
+ */
+export function useUrlSearch(): [string, (q: string) => void] {
+  const [params] = useSearchParams();
+  const fromUrl = params.get("q") ?? "";
+  const [q, setQ] = useState(fromUrl);
+  useEffect(() => { setQ(fromUrl); }, [fromUrl]);
+  return [q, setQ];
 }

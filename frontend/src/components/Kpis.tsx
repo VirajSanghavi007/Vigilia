@@ -5,8 +5,9 @@ import { formatDelta } from "../lib/format";
 const icons = { volume: ArrowLeftRight, flag: Flag, alert: AlertTriangle, case: Briefcase, target: Target };
 const tones = { volume: "teal", flag: "amber", alert: "red", case: "blue", target: "teal" } as const;
 
-/** Green when the move is good for the business, red when bad. */
-export function deltaTone(kpi: Pick<Kpi, "delta" | "higherIsBetter">): "good" | "bad" {
+/** Green when the move is good for the business, red when bad, grey when neither or unknown. */
+export function deltaTone(kpi: Pick<Kpi, "delta" | "higherIsBetter">): "good" | "bad" | "neutral" {
+  if (kpi.delta === null || kpi.higherIsBetter === null) return "neutral";
   return kpi.delta >= 0 === kpi.higherIsBetter ? "good" : "bad";
 }
 
@@ -24,7 +25,7 @@ export function Kpis({ kpis }: { kpis: Kpi[] }) {
             <div className="kpi-body">
               <span className="kpi-value">{k.value}</span>
               <span className="kpi-meta">
-                <span className={`delta ${deltaTone(k)}`}>{formatDelta(k.delta, k.deltaUnit)}</span>
+                <span className={`delta ${deltaTone(k)}`}>{k.delta === null ? "no prior data" : formatDelta(k.delta, k.deltaUnit)}</span>
                 <span className="kpi-sub">{k.sub}</span>
               </span>
             </div>

@@ -1,22 +1,23 @@
 // Pages behind the overview's "View analysis", "Risk map" and typology links
-// and the header bell. Each follows the workspace scope where its data has a
-// date, unit and country, so the numbers match the overview it came from.
-import { Activity, ArrowRight, Bell, CalendarDays, TrendingUp } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
-import { audit, rules } from "../data/ops";
-import { getDashboard } from "../data/mock";
+// and the header bell. Risk map and risk trend are computed from the ledger
+// for the workspace scope; typologies and notifications need the detector
+// (alerts) and the alert queue, so typologies says so instead of inventing
+// counts, and notifications still reads the demo queue.
+import { Activity, Bell, CalendarDays, TrendingUp } from "lucide-react";
+import { Link } from "react-router-dom";
+import { audit } from "../data/ops";
 import { getAlertQueue, getCases } from "../data/queue";
-import { formatCompactCurrency } from "../lib/format";
-import { buildNotifications, riskByJurisdiction, trendSummary } from "../lib/records";
-import { inScope, rangeOf, scopeOfQueueAlert, trendInRange } from "../lib/scope";
-import { alertPath, casePath, paths, rulePath } from "../routes";
-import { RiskTrend } from "./Charts";
+import { fetchRiskByJurisdiction, formatDay, periodLabel } from "../lib/analyticsApi";
+import { formatCompactCents } from "../lib/ledgerApi";
+import { buildNotifications } from "../lib/records";
+import { alertPath, casePath, paths } from "../routes";
 import { Header } from "./Header";
+import {
+  JurisdictionTable, LedgerRiskTrend, LoadGate, NotAvailableCard, useLedgerQuery, useLedgerScopeOptions, useRiskTrend,
+} from "./LedgerPanels";
 import { Note } from "./OpsParts";
-import { SeverityPill, StatCards } from "./QueueParts";
-import { useScope } from "./ScopeContext";
-
-type ScopeOptions = { jurisdictions: string[]; typologies: string[] };
+import { StatCards } from "./QueueParts";
+import { useApi } from "./useLedger";
 
 export function NotificationsPage({ refreshedMinsAgo }: { refreshedMinsAgo: number }) {
   const items = buildNotifications(getAlertQueue().alerts, getCases().cases, audit.denied, { alert: alertPath, case: casePath, audit: paths.audit });
@@ -41,109 +42,75 @@ export function NotificationsPage({ refreshedMinsAgo }: { refreshedMinsAgo: numb
   );
 }
 
-export function TypologiesPage({ refreshedMinsAgo }: { refreshedMinsAgo: number }) {
-  const d = getDashboard();
-  const { scope, setScope } = useScope();
-  const navigate = useNavigate();
-  const total = d.typologies.reduce((s, t) => s + t.count, 0);
-  const open = (typology: string) => { setScope({ ...scope, typology }); navigate(paths.alerts); };
+export function TypologiesPage() {
   return (
     <>
-      <Header title="Typologies" subtitle="Which money-laundering patterns drive alert volume, and the rules that detect them" pill={`${d.typologies.length} tracked typologies`} pillTone="teal" refreshedMinsAgo={refreshedMinsAgo} />
-      <div className="card" role="region" aria-label="Typology breakdown">
-        <h2>Alerts by typology</h2>
-        <p className="card-sub">Month to date · {d.typologyCoverage}</p>
-        <div className="table-scroll">
-          <table>
-            <thead><tr><th>Typology</th><th>Alerts</th><th>Share</th><th>Detecting rules</th><th /></tr></thead>
-            <tbody>
-              {d.typologies.map((t) => {
-                const detecting = rules.rows.filter((r) => r.logic === t.name);
-                return (
-                  <tr key={t.name}>
-                    <td><span className="dot" style={{ background: t.color }} /> {t.name}</td>
-                    <td>{t.count.toLocaleString("en-US")}</td>
-                    <td>{((t.count / total) * 100).toFixed(1)}%</td>
-                    <td>{detecting.length === 0 ? <span className="card-sub">None mapped</span>
-                      : detecting.map((r) => <Link key={r.id} className="id-cell rule-chip" to={rulePath(r.id)}>{r.id}</Link>)}</td>
-                    <td><button type="button" className="btn small" onClick={() => open(t.name)}>Open alerts <ArrowRight size={12} /></button></td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-        <Note>Shares are of the alerts in the five tracked typologies, not of every alert.</Note>
+      <Header title="Typologies" subtitle="Which money-laundering patterns drive alert volume, and the rules that detect them" pill="Needs the detector" />
+      <NotAvailableCard title="Alerts by typology" sub="Typology counts are alert counts, and nothing raises alerts yet." panels={["typology_breakdown"]} />
+    </>
+  );
+}
+
+export function RiskMapPage() {
+  const { params, key } = useLedgerQuery();
+  const load = useApi(`jurisdictions|${key}`, (s) => fetchRiskByJurisdiction(params, s));
+  const options = useLedgerScopeOptions();
+  return (
+    <>
+      <Header title="Risk map" subtitle="Ledger activity and high-risk customers by the customer's home jurisdiction"
+        pill={load.status === "ok" ? periodLabel(load.data.scope.period) : "Live ledger"} pillTone="teal" scopeOptions={options} />
+      <div className="card" role="region" aria-label="Activity by jurisdiction">
+        <h2>Activity by jurisdiction</h2>
+        <p className="card-sub">Ranked by volume · high-risk means the customer's KYC risk tier, not an alert</p>
+        <LoadGate load={load} what="jurisdictions">{(j) => <JurisdictionTable items={j.items} />}</LoadGate>
+        <Note>Alert counts by jurisdiction need the detector (ROADMAP step 6).</Note>
       </div>
     </>
   );
 }
 
-export function RiskMapPage({ refreshedMinsAgo, scopeOptions }: { refreshedMinsAgo: number; scopeOptions: ScopeOptions }) {
-  const d = getDashboard();
-  const { scope, setScope } = useScope();
-  const navigate = useNavigate();
-  const rows = riskByJurisdiction(getAlertQueue().alerts.filter((a) => inScope(scopeOfQueueAlert(a), scope)));
-  const open = (jurisdiction: string) => { setScope({ ...scope, jurisdiction }); navigate(paths.alerts); };
+export function RiskTrendPage() {
+  const load = useRiskTrend();
+  const options = useLedgerScopeOptions();
   return (
     <>
-      <Header title="Risk map" subtitle="Open alerts and exposure by the customer's home jurisdiction" pill={`${d.elevatedJurisdictions} elevated jurisdictions`} refreshedMinsAgo={refreshedMinsAgo} scopeOptions={scopeOptions} />
-      <section className="grid-2">
-        <div className="card" role="region" aria-label="Alerts by jurisdiction">
-          <h2>Alerts by jurisdiction</h2>
-          <p className="card-sub">{rangeOf(scope.range).label} · open queue alerts in the current filters</p>
-          {rows.length === 0 ? <p className="empty">No open alerts match the current filters.</p> : (
+      <Header title="Risk trend" subtitle="Daily volume by the customer's KYC risk tier for the selected scope"
+        pill={load.status === "ok" ? periodLabel(load.data.scope.period) : "Live ledger"} pillTone="teal" scopeOptions={options} />
+      {load.status === "ok" && (() => {
+        const { points, summary } = load.data;
+        const high = points.reduce((n, p) => n + p.high_cents, 0);
+        const change = summary.first_to_last_change;
+        return (
+          <StatCards label="Trend summary" cards={[
+            { label: "High-risk volume", value: formatCompactCents(high), note: periodLabel(load.data.scope.period), noteTone: "accent", sub: "", icon: <TrendingUp size={15} />, tone: "red" },
+            { label: "Peak day", value: summary.peak_day ? formatDay(summary.peak_day) : "None", note: "Most high-risk volume", noteTone: "warn", sub: "", icon: <CalendarDays size={15} />, tone: "amber" },
+            { label: "First to last day", value: change === null ? "No data" : `${change > 0 ? "+" : ""}${(change * 100).toFixed(1)}%`, note: "High-risk volume", noteTone: "accent", sub: "", icon: <Activity size={15} />, tone: "teal" },
+          ]} />
+        );
+      })()}
+      <LedgerRiskTrend load={load} link={false} />
+      <div className="card" role="region" aria-label="Daily volume">
+        <h2>Daily volume</h2>
+        <LoadGate load={load} what="daily volume">
+          {(t) => (
             <div className="table-scroll">
               <table>
-                <thead><tr><th>Jurisdiction</th><th>Alerts</th><th>Critical</th><th>Exposure</th><th>Highest</th><th /></tr></thead>
+                <thead><tr><th>Date</th><th>High risk</th><th>Medium risk</th><th>Low risk</th></tr></thead>
                 <tbody>
-                  {rows.map((r) => (
-                    <tr key={r.code}>
-                      <td className="id-cell">{r.code}</td><td>{r.alerts}</td><td className={r.critical ? "bad" : undefined}>{r.critical}</td>
-                      <td>{formatCompactCurrency(r.amount)}</td><td><SeverityPill level={r.topSeverity} /></td>
-                      <td><button type="button" className="btn small" onClick={() => open(r.code)}>Open alerts <ArrowRight size={12} /></button></td>
-                    </tr>
-                  ))}
+                  {[...t.points].reverse().map((p) => {
+                    return (
+                      <tr key={p.day}>
+                        <td>{formatDay(p.day)}</td><td>{formatCompactCents(p.high_cents)}</td>
+                        <td>{formatCompactCents(p.medium_cents)}</td><td>{formatCompactCents(p.low_cents)}</td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
           )}
-        </div>
-        <div className="card" role="region" aria-label="Transaction hotspots">
-          <h2>Transaction hotspots</h2>
-          <p className="card-sub">Originating cities with elevated flagged volume today</p>
-          <ul className="checklist">
-            {d.hotspots.map((h) => <li key={h.name}><span><span className="dot" style={{ background: "var(--critical)" }} /> {h.name}</span></li>)}
-          </ul>
-          <p className="card-foot"><span>{d.elevatedJurisdictions} elevated jurisdictions</span><span className="bad">+{d.newGeoAlerts} alerts today</span></p>
-        </div>
-      </section>
-    </>
-  );
-}
-
-export function RiskTrendPage({ refreshedMinsAgo, scopeOptions }: { refreshedMinsAgo: number; scopeOptions: ScopeOptions }) {
-  const { scope } = useScope();
-  const points = trendInRange(getDashboard().riskTrend, scope);
-  const s = trendSummary(points);
-  return (
-    <>
-      <Header title="Risk trend" subtitle="Daily high- and medium-risk alert volume for the selected date range" pill={rangeOf(scope.range).label} pillTone="teal" refreshedMinsAgo={refreshedMinsAgo} scopeOptions={scopeOptions} />
-      {s && <StatCards label="Trend summary" cards={[
-        { label: "High-risk alerts", value: s.total.toLocaleString("en-US"), note: rangeOf(scope.range).label, noteTone: "accent", sub: "", icon: <TrendingUp size={15} />, tone: "red" },
-        { label: "Peak day", value: s.peak.high, note: s.peak.date, noteTone: "warn", sub: "", icon: <CalendarDays size={15} />, tone: "amber" },
-        { label: "First to last day", value: `${s.changePct > 0 ? "+" : ""}${s.changePct}%`, note: `${s.first} to ${s.last}`, noteTone: s.changePct > 0 ? "bad" : "good", sub: "", icon: <Activity size={15} />, tone: "teal" },
-      ]} />}
-      <RiskTrend data={points} link={false} />
-      <div className="card" role="region" aria-label="Daily alerts">
-        <h2>Daily alerts</h2>
-        <div className="table-scroll">
-          <table>
-            <thead><tr><th>Date</th><th>High risk</th><th>Medium risk</th></tr></thead>
-            <tbody>{[...points].reverse().map((p) => <tr key={p.date}><td>{p.date}</td><td>{p.high}</td><td>{p.medium}</td></tr>)}</tbody>
-          </table>
-        </div>
-        <Note>Only the date range applies here: the daily series is not broken down by unit, jurisdiction or typology.</Note>
+        </LoadGate>
+        <Note>Volume is split by the owning customer's KYC risk tier. Alert-based risk needs the detector (ROADMAP step 6).</Note>
       </div>
     </>
   );
