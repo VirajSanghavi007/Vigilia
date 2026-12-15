@@ -105,10 +105,19 @@ Generator 1.2.0 across seeds (2026-12-15):
 | `gnn-dev` | 11 | about 169k | 0.667 (`src_account_age_days`) | 0.848 | passed |
 | `gnn-dev` | 23 | about 169k | 0.669 (`dst_type`) | 0.860 | failed |
 
-The full `dev` preset passes with margin on all three seeds. The small
-`gnn-dev` preset (300 customers) sits on the limits and fails on two of three
-seeds by 0.01 to 0.03, so GNN results on it carry that caveat until the
-generator or the preset is tuned.
+The `gnn-dev` rows above are the old preset (300 customers, 1% illicit). It
+was retuned on 2026-12-15 after a sweep over five seeds (7, 11, 23, 31, 47):
+
+| Customers | Illicit rate | Seeds passing |
+|---|---|---|
+| 600 | 1% | 3 of 5 |
+| 800 | 1% | 2 of 5 |
+| 800 | 0.3% | 4 of 5 |
+| 800 | 0.5% | 5 of 5 (chosen) |
+
+With 800 customers and 0.5%, seed 7 gives 427,243 transactions (2,176
+illicit), worst single attribute 0.643 and tabular 0.666; the tightest seed
+is 11 at 0.695 on `dst_type`, still under the 0.70 limit.
 
 ## 4. Injected typologies (each labelled with typology and pattern-instance id)
 

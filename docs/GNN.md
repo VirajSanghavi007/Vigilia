@@ -20,7 +20,7 @@ Report PR-AUC as average precision and recall at a maximum of 100 transactions p
 
 ## Reproduction and results
 
-Run from the worktree root using PowerShell and an environment with the existing ML extra and XGBoost from the research environment. The `gnn-dev` preset simulates 300 customers over 12 months. The seed-7 simulation produced 164,226 transactions and illicit examples in both holdouts. The benchmark accepts synthetic datasets with 1 to 500,000 transactions. These commands use CPU Torch, eight epochs per phase and hidden width 24.
+Run from the worktree root using PowerShell and an environment with the existing ML extra and XGBoost from the research environment. The `gnn-dev` preset simulates 800 customers over 12 months with a 0.5% illicit rate (retuned 2026-12-15 from 300 customers and 1%, which failed the leakage gate on two of three seeds because a few illicit accounts dominated the attribute distributions; the new setting passes on seeds 7, 11, 23, 31 and 47). The seed-7 simulation produces 427,243 transactions, 2,176 of them illicit. The benchmark accepts synthetic datasets with 1 to 500,000 transactions. These commands use CPU Torch, eight epochs per phase and hidden width 24.
 
 The generator partitions by UTC month, so late local transactions at the end of December create a January 2025 file. The training prefix runs through July 2024, validation starts August 1, and the test window starts November 1.
 
@@ -32,11 +32,15 @@ $env:PYTHONPATH = 'src'
 
 A generator exit code of 2 means it wrote the dataset and a failing validation report. The benchmark still runs and copies the leakage section of `reports/validation.json` into `leakage_gate` in its results JSON. The field is `null` when the report is absent or the gate was skipped. Repeating the same benchmark command resumes completed training epochs.
 
-The prior `dev` dataset had a worst single-feature ROC-AUC of 0.692 for log amount and a tabular ROC-AUC of 0.887, above the 0.85 tabular limit. The bounded run still needs outside-sandbox verification because the sandbox blocks Torch and pandas imports.
+Results with generator 1.2.0 and the retuned preset (2026-12-15, CPU, eight epochs per phase, hidden width 24). PR-AUC, with the split's positive rate in brackets as the random baseline; recall at a budget of 100 alerts.
 
-| Model | Validation PR-AUC | Validation recall at 100 | Test PR-AUC | Test recall at 100 |
-| --- | --- | --- | --- | --- |
-| Supervised GNN | Pending | Pending | Pending | Pending |
-| Masked-pretrained GNN | Pending | Pending | Pending | Pending |
-| XGBoost | Pending | Pending | Pending | Pending |
-| Domain rules | Pending | Pending | Pending | Pending |
+| Seed | Split (positives, prevalence) | Supervised GNN | Masked-pretrained GNN | XGBoost | Domain rules |
+| --- | --- | --- | --- | --- | --- |
+| 7 | validation (344, 0.0031) | 0.0116 / 0.006 | 0.0079 / 0.000 | 0.0110 / 0.012 | 0.0087 / 0.000 |
+| 7 | test (95, 0.0013) | 0.0012 / 0.000 | 0.0016 / 0.000 | 0.0021 / 0.000 | 0.0045 / 0.000 |
+| 11 | validation (243, 0.0022) | 0.0033 / 0.004 | 0.0030 / 0.000 | 0.0051 / 0.012 | 0.0059 / 0.000 |
+| 11 | test (6, 0.0001) | 0.0002 / 0.000 | 0.0001 / 0.000 | 0.0001 / 0.000 | 0.0003 / 0.000 |
+| 23 | validation (636, 0.0059) | 0.0081 / 0.005 | 0.0067 / 0.002 | 0.0081 / 0.000 | 0.0096 / 0.002 |
+| 23 | test (107, 0.0015) | 0.0022 / 0.000 | 0.0032 / 0.000 | 0.0018 / 0.000 | 0.0044 / 0.019 |
+
+Cells are PR-AUC / recall at 100. Reading: once attribute leakage is removed, no model separates illicit transactions well on this bounded world. Every PR-AUC is within about 1x to 4x of prevalence, the rules are best on most test splits, and masked pretraining gives no consistent gain over the supervised GNN. Seed 11's test window holds only 6 positives and should not be read at all. The full `dev` preset showed a strong static graph signal (tabular plus account degree AUC 0.948), so the open question is why the transaction GNN does not pick up that signal at this scale: candidates are too few labelled positives in training (403 to 1,261 after the 22% labelled share and 3% label noise), eight epochs, and evaluation windows with very few positives. This is a model result, not a pipeline failure, and is the next research step.

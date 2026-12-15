@@ -35,10 +35,11 @@ def write_manifest(root, rows, name="tiny"):
     (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
 
-def test_gnn_dev_preset_spans_one_year_with_tiny_customer_count():
+def test_gnn_dev_preset_spans_one_year_and_fits_the_benchmark_bound():
     preset = get_preset("gnn-dev")
     assert preset.name == "gnn-dev"
-    assert preset.n_customers == get_preset("tiny").n_customers == 300
+    assert preset.n_customers == 800
+    assert preset.illicit_rate == 0.005
     assert preset.months == 12
 
 

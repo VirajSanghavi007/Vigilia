@@ -59,7 +59,7 @@ PRESETS: dict[str, GeneratorConfig] = {
     # Unit / smoke tests: a few seconds. Higher illicit rate so a tiny world
     # still contains every typology.
     "tiny": GeneratorConfig(name="tiny", n_customers=300, months=6, shard_size=60, illicit_rate=0.01),
-    "gnn-dev": GeneratorConfig(name="gnn-dev", n_customers=300, months=12, shard_size=60, illicit_rate=0.01),
+    "gnn-dev": GeneratorConfig(name="gnn-dev", n_customers=800, months=12, shard_size=60, illicit_rate=0.005),
     # Milestone 1 development dataset.
     "dev": GeneratorConfig(name="dev", n_customers=10_000),
 }
