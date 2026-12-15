@@ -17,7 +17,7 @@ scripts -> ml  (3)
 tests -> api  (12)
 tests -> domain  (17)
 tests -> infra  (26)
-tests -> ml  (29)
+tests -> ml  (30)
 ```
 
 ## Files
@@ -429,9 +429,9 @@ tests -> ml  (29)
 - `src/vigilia/ml/__init__.py`: ML layer , graph construction, model definitions, training, inference,.
 - `src/vigilia/ml/graph/__init__.py`: Empty package initialization file for the ML graph module.
   - used by: `tests/unit/test_temporal_transaction_graph.py`
-- `src/vigilia/ml/graph/temporal.py`: Builds monthly causal transaction graphs and fits training-only feature scaling.
+- `src/vigilia/ml/graph/temporal.py`: Builds monthly causal graphs and account history features and fits training-only scaling.
   - uses: `src/vigilia/ml/synthetic/timeline.py`
-  - used by: `src/vigilia/ml/training/benchmark_elliptic.py`, `src/vigilia/ml/training/benchmark_gnn.py`, `src/vigilia/ml/training/transaction_gnn.py`, `tests/integration/test_transaction_gnn_integration.py`, `tests/unit/test_temporal_transaction_graph.py`, `tests/unit/test_transaction_gnn.py`
+  - used by: `src/vigilia/ml/training/benchmark_elliptic.py`, `src/vigilia/ml/training/benchmark_gnn.py`, `src/vigilia/ml/training/transaction_gnn.py`, `tests/integration/test_transaction_gnn_integration.py`, `tests/smoke/test_transaction_gnn_smoke.py`, `tests/unit/test_temporal_transaction_graph.py`, `tests/unit/test_transaction_gnn.py`
 - `src/vigilia/ml/inference/__init__.py`: Empty package initialization file for the ML inference module.
 - `src/vigilia/ml/models/__init__.py`: Empty package initialization file for the ML models module.
 - `src/vigilia/ml/models/transaction_gnn.py`: Implements a directed mean-aggregation transaction encoder and binary head.
@@ -477,7 +477,7 @@ tests -> ml  (29)
 - `src/vigilia/ml/training/benchmark_elliptic.py`: Trains and evaluates supervised and masked-pretrained TransactionGNN models on temporal Elliptic splits.
   - uses: `src/vigilia/ml/graph/temporal.py`, `src/vigilia/ml/models/transaction_gnn.py`, `src/vigilia/ml/training/transaction_gnn.py`
   - used by: `tests/integration/test_benchmark_elliptic_integration.py`, `tests/unit/test_benchmark_elliptic.py`
-- `src/vigilia/ml/training/benchmark_gnn.py`: Benchmarks bounded synthetic datasets, reports generator leakage and publishes models through the registry.
+- `src/vigilia/ml/training/benchmark_gnn.py`: Benchmarks synthetic data, keys checkpoints by feature schema and registers model artifacts.
   - uses: `src/vigilia/ml/graph/temporal.py`, `src/vigilia/ml/registry/__init__.py`, `src/vigilia/ml/training/transaction_evaluation.py`, `src/vigilia/ml/training/transaction_gnn.py`
   - used by: `tests/integration/test_transaction_gnn_integration.py`
 - `src/vigilia/ml/training/transaction_evaluation.py`: Replays domain rules and computes PR-AUC, ROC-AUC and recall under a fixed alert budget.
@@ -526,13 +526,13 @@ tests -> ml  (29)
 - `tests/smoke/test_synthetic_generator_smoke.py`: Generates and validates a tiny Parquet dataset with illicit transactions in every simulated month.
   - uses: `src/vigilia/ml/synthetic/config.py`, `src/vigilia/ml/synthetic/generate.py`, `src/vigilia/ml/synthetic/validate.py`
 - `tests/smoke/test_transaction_gnn_smoke.py`: Starts the benchmark CLI, scores a tiny split and exercises a causal graph training step.
-  - uses: `src/vigilia/ml/models/transaction_gnn.py`, `src/vigilia/ml/training/transaction_evaluation.py`
+  - uses: `src/vigilia/ml/graph/temporal.py`, `src/vigilia/ml/models/transaction_gnn.py`, `src/vigilia/ml/training/transaction_evaluation.py`
 
 ### tests/unit
 
 - `tests/unit/test_benchmark_elliptic.py`: Checks feature scaling, causal neighborhoods, threshold selection and CLI configuration.
   - uses: `src/vigilia/ml/training/__init__.py`, `src/vigilia/ml/training/benchmark_elliptic.py`
-- `tests/unit/test_benchmark_gnn.py`: Checks the bounded preset, row limit, snapshot cutoff and leakage reporting with mocked training.
+- `tests/unit/test_benchmark_gnn.py`: Checks benchmark bounds, leakage reporting, feature cache invalidation and XGBoost inputs with mocks.
   - uses: `src/vigilia/ml/synthetic/config.py`
 - `tests/unit/test_governance_domain.py`: Checks SAR source evidence, identifiers and filing state.
   - uses: `src/vigilia/domain/governance.py`
@@ -544,7 +544,7 @@ tests -> ml  (29)
   - uses: `src/vigilia/infra/auth_crypto.py`, `src/vigilia/infra/oidc.py`
 - `tests/unit/test_synthetic_parts.py`: Checks synthetic generator components, including monthly fraud placement and schedule constraints.
   - uses: `src/vigilia/ml/synthetic/__init__.py`, `src/vigilia/ml/synthetic/amounts.py`, `src/vigilia/ml/synthetic/behaviour.py`, `src/vigilia/ml/synthetic/config.py`, `src/vigilia/ml/synthetic/timeline.py`, `src/vigilia/ml/synthetic/typologies.py`, `src/vigilia/ml/synthetic/validate.py`, `src/vigilia/ml/synthetic/world.py`
-- `tests/unit/test_temporal_transaction_graph.py`: Checks causal graph edges, feature scaling, temporal splits and input hashing.
+- `tests/unit/test_temporal_transaction_graph.py`: Checks causal edges, account histories, monthly context, scaling, splits and input hashes.
   - uses: `src/vigilia/ml/graph/__init__.py`, `src/vigilia/ml/graph/temporal.py`
 - `tests/unit/test_totp.py`: Checks TOTP against RFC vectors, the accepted clock window and setup URI generation.
   - uses: `src/vigilia/domain/auth/factors.py`

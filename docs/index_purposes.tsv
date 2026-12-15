@@ -117,15 +117,15 @@ tests/integration/test_mfa_sso_postgres.py	Verifies authentication migration, fa
 deploy/dex/config.yaml	Configures the local Dex issuer, test OIDC client and bcrypt-backed user for the Compose test service.
 tests/integration/test_sso_dex_integration.py	Verifies Dex password login and Vigilia session creation through OIDC in disposable Postgres databases.
 docs/GNN.md	Documents causal transaction graphs, masked-feature pretraining and the temporal benchmark.
-src/vigilia/ml/graph/temporal.py	Builds monthly causal transaction graphs and fits training-only feature scaling.
+src/vigilia/ml/graph/temporal.py	Builds monthly causal graphs and account history features and fits training-only scaling.
 src/vigilia/ml/models/transaction_gnn.py	Implements a directed mean-aggregation transaction encoder and binary head.
-src/vigilia/ml/training/benchmark_gnn.py	Benchmarks bounded synthetic datasets, reports generator leakage and publishes models through the registry.
+src/vigilia/ml/training/benchmark_gnn.py	Benchmarks synthetic data, keys checkpoints by feature schema and registers model artifacts.
 src/vigilia/ml/training/transaction_evaluation.py	Replays domain rules and computes PR-AUC, ROC-AUC and recall under a fixed alert budget.
 src/vigilia/ml/training/transaction_gnn.py	Fits transaction GNNs with optional masked pretraining and resumable checkpoints.
 tests/integration/test_transaction_gnn_integration.py	Checks fraud coverage on a generated dataset and benchmarks it through registry and checkpoint round trips.
 tests/smoke/test_transaction_gnn_smoke.py	Starts the benchmark CLI, scores a tiny split and exercises a causal graph training step.
-tests/unit/test_benchmark_gnn.py	Checks the bounded preset, row limit, snapshot cutoff and leakage reporting with mocked training.
-tests/unit/test_temporal_transaction_graph.py	Checks causal graph edges, feature scaling, temporal splits and input hashing.
+tests/unit/test_benchmark_gnn.py	Checks benchmark bounds, leakage reporting, feature cache invalidation and XGBoost inputs with mocks.
+tests/unit/test_temporal_transaction_graph.py	Checks causal edges, account histories, monthly context, scaling, splits and input hashes.
 tests/unit/test_transaction_gnn.py	Tests masked inputs, supervision masks, alert rankings and trigger attribution.
 src/vigilia/ml/synthetic/typologies.py	Builds laundering patterns and places them throughout the simulated settlement calendar.
 tests/unit/test_synthetic_parts.py	Checks synthetic generator components, including monthly fraud placement and schedule constraints.

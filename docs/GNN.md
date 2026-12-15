@@ -4,13 +4,15 @@
 
 Each transfer in the synthetic bank ledger is a node. A directed edge joins a previous transfer to a current transfer when the previous recipient is the current sender. Use up to eight most recent predecessors from the preceding seven days. Exclude same-second transfers because their order is unknown. For simultaneous eligible predecessors, break ties by transaction ID. Neither transaction nor account IDs are model features.
 
-Node inputs are standardized log dollar amount, one-hot payment channel and fixed cyclic UTC hour and weekday features. Fit amount scaling on the training months. Each scoring graph contains one target month and up to 14 preceding days of context, enough for two message-passing layers. Graphs use strictly forward edges, and normalization is per node, so processing an entire month together cannot change a node's result based on later transactions.
+Each node has 48 inputs. The first 14 are standardized log dollar amount, one-hot payment channel, and cyclic UTC hour and weekday features. The other 34 summarize the sender's and receiver's activity before the transaction. For each account, the 1-day and 7-day windows include activity at the lower boundary and exclude the current second. Each window provides log1p distinct incoming senders and outgoing recipients, log1p incoming and outgoing transfer counts, log1p incoming and outgoing dollar volume, and the ratio of incoming to outgoing dollar volume with one dollar added to each. Both windows also include the share of transfers in whole dollars, the smallest rounding unit in the generator. A self-transfer counts once in the share and contributes to both directional histories. An empty window has a round-amount share of zero. The final input for each account is log1p seconds since its last receipt within seven days, with zero for no recent receipt.
+
+Compute account histories with sorted NumPy arrays, binary searches, and prefix sums, one month at a time. For each account-counterparty pair, a transfer contributes to the distinct count until its lookback expires or another transfer in that direction supersedes it. Fit scaling for the amount and all history columns on training-month targets only, using a scale of one for constant columns. Each scoring graph contains one target month and up to 14 preceding days of graph context for the two message-passing layers. Read up to seven additional days from the preceding month to compute complete histories for the context nodes. The extra rows serve only as feature history. Forward edges and per-node normalization preserve causal scoring.
 
 Split monthly files in chronological order, with the first 60% for training, the next 20% for validation and the remainder for test, rounding boundaries down. Generate an investigated-label snapshot from the transaction prefix ending immediately before validation. The generator's standard investigated labels use investigations across the entire dataset and can leak future information back into training. The snapshot simulates investigations using prefix events and still inherits synthetic discovery, noise and selection bias. The training pipeline uses this snapshot for both supervised labels and the definition of unlabelled nodes. Synthetic ground truth is read for evaluation after fitting.
 
 ## Model and pretraining
 
-Use a two-layer directed mean-aggregation network with separate self and predecessor transforms, per-node layer normalization and a binary scoring head. The SSL experiment masks the amount and channel inputs of randomly selected unlabelled training nodes and predicts standardized amount and channel from the remaining time and graph context. An explicit mask indicator distinguishes corrupted values. Fit a freshly initialized head and fine-tune the encoder on investigated training rows using class-weighted binary cross-entropy. Train the supervised-only GNN with the same architecture, initial seed and labelled data to isolate the contribution of pretraining.
+Use a two-layer directed mean-aggregation network with separate self and predecessor transforms, per-node layer normalization and a binary scoring head. The SSL experiment masks the amount and channel inputs of randomly selected unlabelled training nodes. It reconstructs standardized amount and channel from time, account history and graph context. Keeping the original reconstruction targets lets the encoder use the new history to predict the masked fields while preserving the original amount and channel losses. An explicit mask indicator distinguishes corrupted values. Fit a freshly initialized head and fine-tune the encoder on investigated training rows using class-weighted binary cross-entropy. Train the supervised-only GNN with the same architecture, initial seed and labelled data to isolate the contribution of pretraining.
 
 ## Evaluation
 
@@ -30,9 +32,24 @@ $env:PYTHONPATH = 'src'
 & C:/Users/Viraj/venv/Scripts/python.exe -m vigilia.ml.training.benchmark_gnn data/synthetic/gnn-timing-7 --output data/gnn/timing-7.json --run-id timing-7 --threads 4
 ```
 
-A generator exit code of 2 means it wrote the dataset and a failing validation report. The benchmark still runs and copies the leakage section of `reports/validation.json` into `leakage_gate` in its results JSON. The field is `null` when the report is absent or the gate was skipped. Repeating the same benchmark command resumes completed training epochs.
+A generator exit code of 2 means it wrote the dataset and a failing validation report. The benchmark still runs and copies the leakage section of `reports/validation.json` into `leakage_gate` in its results JSON. The field is `null` when the report is absent or the gate was skipped. Results also include the ordered `features` list. The registered schema includes the training means and scales. Repeating the same benchmark command resumes completed epochs when the data, settings and feature schema match.
 
-### Generator 1.3.0 results
+### Generator 1.3.0 with account-history features (2026-12-15)
+
+48 inputs per transaction (14 before): the old amount, time and channel fields plus 34 causal sender and receiver history features over 1 and 7 days (distinct counterparties in and out, transfer counts, dollar volumes, in/out ratio, whole-dollar share, time since last receipt). XGBoost receives the same 48 inputs; the rules are unchanged. Cells are PR-AUC / ROC-AUC / recall at 100.
+
+| Seed | Split | Positives | Prevalence | Supervised GNN | Masked-pretrained GNN | XGBoost | Domain rules |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 7 | validation | 452 | 0.0041 | 0.2556 / 0.796 / 0.166 | 0.2776 / 0.835 / 0.175 | 0.3542 / 0.871 / 0.181 | 0.0060 / 0.578 / 0.000 |
+| 7 | test | 371 | 0.0051 | 0.1826 / 0.812 / 0.119 | 0.2476 / 0.861 / 0.167 | 0.3131 / 0.888 / 0.189 | 0.0091 / 0.591 / 0.000 |
+| 11 | validation | 526 | 0.0048 | 0.0345 / 0.652 / 0.025 | 0.1337 / 0.663 / 0.108 | 0.2016 / 0.762 / 0.146 | 0.0079 / 0.573 / 0.000 |
+| 11 | test | 396 | 0.0054 | 0.0099 / 0.636 / 0.005 | 0.0141 / 0.665 / 0.003 | 0.1256 / 0.674 / 0.126 | 0.0066 / 0.537 / 0.000 |
+| 23 | validation | 498 | 0.0046 | 0.0281 / 0.735 / 0.024 | 0.0521 / 0.710 / 0.052 | 0.0942 / 0.707 / 0.078 | 0.0086 / 0.585 / 0.002 |
+| 23 | test | 364 | 0.0050 | 0.0098 / 0.693 / 0.000 | 0.0233 / 0.725 / 0.027 | 0.0478 / 0.732 / 0.044 | 0.0086 / 0.590 / 0.000 |
+
+Reading: the history features move every learned model well clear of random (test ROC-AUC 0.64 to 0.89, against 0.45 to 0.66 without them), which confirms that the earlier failure was missing count signal, not the model. XGBoost leads on every seed. Masked pretraining now beats the supervised GNN on test ROC-AUC for all three seeds and on test PR-AUC for all three (seed 7 test PR-AUC 0.248 vs 0.183, about 49 times prevalence). Seed 7 is much easier than seeds 11 and 23; the spread between seeds is as large as the gap between models, so conclusions need more than one seed. Next steps: more labelled positives per training window, longer training, and message passing over account-level neighbourhoods rather than only the eight latest incoming transfers.
+
+### Generator 1.3.0 results with the original 14 inputs
 
 Each model cell uses PR-AUC / ROC-AUC / recall at 100. Record the split's positive count and prevalence alongside the scores.
 
@@ -49,7 +66,7 @@ Reading (2026-12-15): with fraud now spread across the year, each test window ho
 
 ### Elliptic check (2026-12-15)
 
-To separate a model bug from a data problem, the same TransactionGNN and training code ran on Elliptic (`benchmark_elliptic.py`, standard split, test steps 35-49): supervised ROC-AUC 0.893, PR-AUC 0.638, F1 0.557; masked-pretrained 0.869 / 0.593 / 0.534. That is in line with this repo's earlier GNNs (docs/elliptic_benchmark/BENCHMARK.md), so the model and training loop can learn. The near-random synthetic scores therefore come from what the model is given there: only amount, hour, weekday and channel per transaction, mean aggregation that cannot count neighbours, and at most eight earlier incoming transfers with no outgoing history, so fan-in and fan-out patterns are invisible to it. Next step: add causal per-account counts of distinct senders and recipients over the trailing seven days (and similar velocity features) before truncating neighbours.
+The same TransactionGNN and training code ran on Elliptic (`benchmark_elliptic.py`, standard split, test steps 35-49). Supervised ROC-AUC was 0.893, PR-AUC was 0.638, and F1 was 0.557. Masked pretraining yielded 0.869 / 0.593 / 0.534. These scores are in line with the earlier GNNs in [the Elliptic benchmark](elliptic_benchmark/BENCHMARK.md). The original synthetic graph supplied amount, time and channel with up to eight incoming predecessors and no outgoing history. The 48-input schema adds direct evidence of fan-in, fan-out and pass-through speed. The results in this document predate that schema.
 
 ### Generator 1.2.0 results
 

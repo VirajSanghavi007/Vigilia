@@ -6,12 +6,17 @@ from unittest.mock import patch
 import pytest
 
 
-def test_generated_bank_benchmark_registers_models_and_resumes(tmp_path, monkeypatch):
-    torch = pytest.importorskip("torch")
-    xgboost = pytest.importorskip("xgboost")
+@pytest.fixture
+def gnn_dependencies_available():
+    pytest.importorskip("pandas")
+    return pytest.importorskip("torch"), pytest.importorskip("xgboost")
+
+
+def test_generated_bank_benchmark_registers_models_and_resumes(tmp_path, monkeypatch, gnn_dependencies_available):
+    torch, xgboost = gnn_dependencies_available
     import pyarrow.parquet as pq
 
-    from vigilia.ml.graph.temporal import FEATURE_NAMES, split_months
+    from vigilia.ml.graph.temporal import FEATURE_NAMES, HISTORY_FEATURES, split_months
     from vigilia.ml.models.transaction_gnn import TransactionGNN
     from vigilia.ml.registry import get_registry
     from vigilia.ml.synthetic.config import get_preset
@@ -45,6 +50,8 @@ def test_generated_bank_benchmark_registers_models_and_resumes(tmp_path, monkeyp
     options = {"budget": 10, "threads": 1, "progress": lambda _: None}
     report = benchmark(*args, **options)
     assert output.exists()
+    assert len(report["features"]) == 48
+    assert report["features"] == FEATURE_NAMES
     assert set(report["versions"]) == set(MODEL_NAMES[:3])
     assert report["periods"]["test"] == ["2024-11", "2025-01"]
     assert report["leakage_gate"] is None
@@ -60,11 +67,16 @@ def test_generated_bank_benchmark_registers_models_and_resumes(tmp_path, monkeyp
     for name, version in report["versions"].items():
         artifact = registry.get(name, version)
         assert artifact.metadata.training_data_hash == report["training_data_hash"]
+        schema = artifact.metadata.feature_schema
+        assert schema["columns"] == report["features"]
+        assert set(schema["history_mean"]) == set(schema["history_std"]) == set(HISTORY_FEATURES)
         for split, results in report["splits"].items():
             assert artifact.metadata.metrics[f"{split}_roc_auc"] == results["models"][name]["roc_auc"]
         weights = registry.resolve_weights(artifact)
         if name == MODEL_NAMES[2]:
-            xgboost.XGBClassifier().load_model(bytearray(Path(weights).read_bytes()))
+            model = xgboost.XGBClassifier()
+            model.load_model(bytearray(Path(weights).read_bytes()))
+            assert model.n_features_in_ == 48
         else:
             model = TransactionGNN(len(FEATURE_NAMES), config.hidden)
             model.load_state_dict(torch.load(weights, weights_only=True))
@@ -72,7 +84,10 @@ def test_generated_bank_benchmark_registers_models_and_resumes(tmp_path, monkeyp
     validation_report.parent.mkdir()
     leakage_gate = {"passed": False, "tabular_auc": 0.887}
     validation_report.write_text(json.dumps({"passed": False, "leakage": leakage_gate}), encoding="utf-8")
-    with patch("torch.optim.AdamW.step", side_effect=AssertionError("checkpoint should be reused")):
+    with (
+        patch("torch.optim.AdamW.step", side_effect=AssertionError("checkpoint should be reused")),
+        patch.object(xgboost.XGBClassifier, "fit", side_effect=AssertionError("XGBoost cache should be reused")),
+    ):
         resumed = benchmark(*args, **options)
     assert resumed["splits"] == report["splits"]
     assert json.loads(output.read_text(encoding="utf-8"))["leakage_gate"] == resumed["leakage_gate"] == leakage_gate

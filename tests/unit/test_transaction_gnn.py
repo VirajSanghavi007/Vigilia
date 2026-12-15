@@ -7,21 +7,32 @@ import numpy as np
 import pytest
 
 
-def test_masked_feature_loss_clears_amount_and_channel_and_uses_only_targets():
+def test_masked_feature_loss_preserves_history_and_predicts_amount_and_channel():
     torch = pytest.importorskip("torch")
+    from vigilia.ml.graph.temporal import CHANNEL_END, CHANNEL_START, FEATURE_NAMES
     from vigilia.ml.training.transaction_gnn import masked_loss
 
-    features = torch.tensor([[4., 2., 3., 4., 5., 1., 0.], [8., 8., 7., 6., 5., 0., 1.]])
+    features = torch.ones((2, len(FEATURE_NAMES)))
+    features[0, 0] = 4
+    features[0, CHANNEL_START:CHANNEL_END] = 0
+    features[0, CHANNEL_START + 1] = 1
+    features[0, CHANNEL_END:] = 10
     masked = torch.tensor([True, False])
     model = Mock()
     model.encode.return_value = torch.tensor([[1.], [2.]])
-    decoder = Mock(return_value=torch.tensor([[3., 0., 0.]]))
+    logits = torch.zeros((1, 1 + CHANNEL_END - CHANNEL_START))
+    logits[0, 0] = 3
+    logits[0, 2] = 2
+    decoder = Mock(return_value=logits)
     loss = masked_loss(model, decoder, features, torch.zeros((2, 1), dtype=torch.long), masked)
     passed = model.encode.call_args.args[0]
-    torch.testing.assert_close(passed[0], torch.tensor([0., 2., 3., 4., 5., 0., 0.]))
+    expected = features[0].clone()
+    expected[0] = 0
+    expected[CHANNEL_START:CHANNEL_END] = 0
+    torch.testing.assert_close(passed[0], expected)
     torch.testing.assert_close(passed[1], features[1])
     torch.testing.assert_close(decoder.call_args.args[0], torch.tensor([[1.]]))
-    assert loss.item() == pytest.approx(1 + np.log(2))
+    assert loss.item() == pytest.approx(1 + np.log1p((CHANNEL_END - CHANNEL_START - 1) * np.exp(-2)))
 
 
 def test_training_labels_do_not_treat_unknowns_or_context_as_negatives():

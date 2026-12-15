@@ -1,6 +1,7 @@
 import json
 import sys
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from hashlib import sha256
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from unittest.mock import MagicMock, Mock
@@ -67,7 +68,7 @@ def test_benchmark_accepts_row_limit_and_requests_snapshot_at_split(benchmark_mo
     [None, {"passed": True, "leakage": None}, {"leakage": {"passed": True}},
      {"passed": False, "leakage": {"passed": False, "tabular_auc": 0.887}}],
 )
-def test_benchmark_writes_leakage_result(benchmark_module, tmp_path, monkeypatch, validation):
+def test_benchmark_writes_results_and_ignores_old_feature_cache(benchmark_module, tmp_path, monkeypatch, validation):
     write_manifest(tmp_path, 1)
     (tmp_path / "labels").mkdir()
     (tmp_path / "labels" / "investigated_before_2024-02-01.parquet").touch()
@@ -80,6 +81,12 @@ def test_benchmark_writes_leakage_result(benchmark_module, tmp_path, monkeypatch
         return Mock()
 
     module = benchmark_module
+    config = TrainingConfig()
+    old_key = sha256(json.dumps(asdict(config), sort_keys=True).encode()).hexdigest()[:16]
+    legacy = tmp_path / "checkpoints" / "abcdef0" / "unit" / "digest" / old_key
+    (legacy / "supervised").mkdir(parents=True)
+    (legacy / "supervised" / "supervised-00001.pt").touch()
+    (legacy / "xgboost.json").touch()
     monkeypatch.setattr(module, "split_months", lambda root: ([Path("2024-01.parquet")], [Path("2024-02.parquet")],
                                                               [Path("2024-03.parquet")]))
     table = MagicMock()
@@ -89,7 +96,9 @@ def test_benchmark_writes_leakage_result(benchmark_module, tmp_path, monkeypatch
     labels.eq.return_value.sum.return_value = 1
     monkeypatch.setattr(module, "pq", Mock(read_table=Mock(return_value=table)))
     monkeypatch.setattr(module, "input_digest", lambda files: "digest")
-    monkeypatch.setattr(module, "fit_amount_scale", lambda paths: (0.0, 1.0))
+    scale = Mock(amount_mean=0.0, amount_std=1.0,
+                 history_mean=np.zeros(len(module.HISTORY_FEATURES)), history_std=np.ones(len(module.HISTORY_FEATURES)))
+    monkeypatch.setattr(module, "fit_feature_scale", Mock(return_value=scale))
     monkeypatch.setattr(module, "fit_gnn", fit_gnn)
     monkeypatch.setattr(module, "fit_xgboost", Mock(return_value=Mock(save_model=lambda path: path.touch())))
     monkeypatch.setattr(module, "read_owners", lambda root: {})
@@ -99,7 +108,44 @@ def test_benchmark_writes_leakage_result(benchmark_module, tmp_path, monkeypatch
     output = tmp_path / "results.json"
     expected = validation["leakage"] if validation else None
 
-    report = module.benchmark(tmp_path, output, "abcdef01234", "unit", TrainingConfig(), progress=lambda _: None)
+    report = module.benchmark(tmp_path, output, "abcdef01234", "unit", config, progress=lambda _: None)
 
     assert report["leakage_gate"] == expected
-    assert json.loads(output.read_text(encoding="utf-8"))["leakage_gate"] == expected
+    assert report["features"] == module.FEATURE_NAMES
+    saved = json.loads(output.read_text(encoding="utf-8"))
+    assert saved["leakage_gate"] == expected
+    assert saved["features"] == module.FEATURE_NAMES
+    module.fit_feature_scale.assert_called_once_with([Path("2024-01.parquet")])
+    module.fit_xgboost.assert_called_once()
+    metadata = module.get_registry.return_value.register.call_args.args[3]
+    assert metadata.feature_schema["history_mean"] == dict.fromkeys(module.HISTORY_FEATURES, 0.0)
+    assert metadata.feature_schema["history_std"] == dict.fromkeys(module.HISTORY_FEATURES, 1.0)
+
+    new_features = ["renamed_amount", *module.FEATURE_NAMES[1:]]
+    monkeypatch.setattr(module, "FEATURE_NAMES", new_features)
+    changed = module.benchmark(tmp_path, output, "abcdef01234", "unit", config, progress=lambda _: None)
+    assert changed["features"] == new_features
+    assert module.fit_xgboost.call_count == 2
+
+
+def test_xgboost_uses_the_full_graph_features_and_previous_month(benchmark_module, monkeypatch):
+    module = benchmark_module
+    first, second = Path("2024-01.parquet"), Path("2024-02.parquet")
+    features = np.arange(3 * len(module.FEATURE_NAMES)).reshape(3, -1)
+    monkeypatch.setattr(module, "read_month", Mock(side_effect=[
+        Mock(features=features[:1]), Mock(features=features),
+    ]))
+    monkeypatch.setattr(module, "training_labels", Mock(side_effect=[
+        Mock(numpy=lambda: np.array([0])), Mock(numpy=lambda: np.array([-1, -1, 1])),
+    ]))
+    xgboost = Mock()
+    monkeypatch.setitem(sys.modules, "xgboost", xgboost)
+
+    model = module.fit_xgboost([first, second], "scale", "labels", 7, 1)
+
+    assert [call.args for call in module.read_month.call_args_list] == [
+        (first, "scale", None), (second, "scale", first),
+    ]
+    x, y = model.fit.call_args.args
+    np.testing.assert_array_equal(x, features[[0, 2]])
+    np.testing.assert_array_equal(y, [0, 1])

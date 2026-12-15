@@ -8,7 +8,14 @@ import torch
 from torch import Tensor, nn
 from torch.nn import functional as F
 
-from vigilia.ml.graph.temporal import CHANNEL_START, FEATURE_NAMES, GraphMonth, read_month
+from vigilia.ml.graph.temporal import (
+    CHANNEL_END,
+    CHANNEL_START,
+    FEATURE_NAMES,
+    FeatureScale,
+    GraphMonth,
+    read_month,
+)
 from vigilia.ml.models.transaction_gnn import TransactionGNN
 
 
@@ -37,12 +44,12 @@ def masked_loss(
         corrupted[masked] = 0
     else:
         corrupted[masked, 0] = 0
-        corrupted[masked, CHANNEL_START:] = 0
+        corrupted[masked, CHANNEL_START:CHANNEL_END] = 0
     reconstructed = decoder(model.encode(corrupted, edges, masked)[masked])
     if continuous:
         return F.mse_loss(reconstructed, x[masked])
     return F.mse_loss(reconstructed[:, 0], x[masked, 0]) + F.cross_entropy(
-        reconstructed[:, 1:], x[masked, CHANNEL_START:].argmax(dim=1),
+        reconstructed[:, 1:], x[masked, CHANNEL_START:CHANNEL_END].argmax(dim=1),
     )
 
 
@@ -54,13 +61,13 @@ def supervised_loss(model: TransactionGNN, x: Tensor, edges: Tensor, y: Tensor, 
 
 
 def run_phase(
-    model: TransactionGNN, paths: list[Path], scale: tuple[float, float], labels: pd.Series,
+    model: TransactionGNN, paths: list[Path], scale: FeatureScale, labels: pd.Series,
     config: TrainingConfig, phase: str, run_dir: Path, progress: Callable[[str], None],
 ) -> None:
     pretraining = phase == "pretrain"
     epochs = config.ssl_epochs if pretraining else config.epochs
     if pretraining:
-        decoder = nn.Linear(config.hidden, 1 + len(FEATURE_NAMES) - CHANNEL_START)
+        decoder = nn.Linear(config.hidden, 1 + CHANNEL_END - CHANNEL_START)
         network = nn.ModuleDict({"encoder": model, "decoder": decoder})
     else:
         network = model
@@ -104,7 +111,7 @@ def run_phase(
 
 
 def fit_gnn(
-    paths: list[Path], scale: tuple[float, float], labels: pd.Series, config: TrainingConfig,
+    paths: list[Path], scale: FeatureScale, labels: pd.Series, config: TrainingConfig,
     run_dir: Path, *, ssl: bool, progress: Callable[[str], None],
 ) -> TransactionGNN:
     if set(labels.unique()) != {0, 1}:

@@ -14,9 +14,10 @@ import torch
 
 from vigilia.ml.graph.temporal import (
     FEATURE_NAMES,
+    HISTORY_FEATURES,
     LOOKBACK_SECONDS,
     MAX_PREDECESSORS,
-    fit_amount_scale,
+    fit_feature_scale,
     input_digest,
     read_month,
     split_months,
@@ -33,8 +34,10 @@ def fit_xgboost(paths, scale, labels, seed, threads):
     from xgboost import XGBClassifier
 
     features, targets = [], []
+    previous = None
     for path in paths:
-        graph = read_month(path, scale)
+        graph = read_month(path, scale, previous)
+        previous = path
         investigated = training_labels(graph, labels).numpy()
         known = investigated >= 0
         features.append(graph.features[known])
@@ -102,9 +105,12 @@ def benchmark(
     del training_ids
     digest = input_digest([*train, snapshot])
     version = make_version(git_sha, run_id)
-    config_digest = sha256(json.dumps(asdict(config), sort_keys=True).encode()).hexdigest()[:16]
+    config_digest = sha256(json.dumps({
+        "config": asdict(config), "features": FEATURE_NAMES,
+        "predecessors": MAX_PREDECESSORS, "lookback_seconds": LOOKBACK_SECONDS,
+    }, sort_keys=True).encode()).hexdigest()[:16]
     work = output.parent / "checkpoints" / git_sha[:7] / run_id / digest / config_digest
-    scale = fit_amount_scale(train)
+    scale = fit_feature_scale(train)
     supervised = fit_gnn(train, scale, labels, config, work / "supervised", ssl=False, progress=progress)
     ssl = fit_gnn(train, scale, labels, config, work / "ssl", ssl=True, progress=progress)
     xgb_path = work / "xgboost.json"
@@ -124,13 +130,17 @@ def benchmark(
     truth = pq.read_table(root / "truth" / "labels_truth.parquet", columns=["tx_id"])[0].to_numpy()
     report = {"budget": budget, "training_data_hash": digest, "dataset": root.name, "generator": {
         "version": manifest["generator_version"], "seed": manifest["seed"], "config": manifest["config"],
-    }, "training_labels": {"positive": int(labels.eq(1).sum()), "total": len(labels)},
+    }, "training_labels": {"positive": int(labels.eq(1).sum()), "total": len(labels)}, "features": FEATURE_NAMES,
         "leakage_gate": leakage_gate, "splits": {}, "versions": {}}
     for name, paths, previous in (("validation", validation, train[-1]), ("test", test, validation[-1])):
         report["splits"][name] = evaluate_split(paths, previous, scale, (supervised, ssl), xgb, owners, truth, budget, progress)
     registry = get_registry()
-    feature_schema = {"columns": FEATURE_NAMES, "amount_mean": scale[0], "amount_std": scale[1],
-                      "predecessors": MAX_PREDECESSORS, "lookback_seconds": LOOKBACK_SECONDS}
+    feature_schema = {
+        "columns": FEATURE_NAMES, "amount_mean": scale.amount_mean, "amount_std": scale.amount_std,
+        "history_mean": dict(zip(HISTORY_FEATURES, scale.history_mean.tolist(), strict=True)),
+        "history_std": dict(zip(HISTORY_FEATURES, scale.history_std.tolist(), strict=True)),
+        "predecessors": MAX_PREDECESSORS, "lookback_seconds": LOOKBACK_SECONDS,
+    }
     periods = {name: [paths[0].stem, paths[-1].stem] for name, paths in
                (("train", train), ("validation", validation), ("test", test))}
     report["periods"] = periods
