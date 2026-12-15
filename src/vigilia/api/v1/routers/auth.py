@@ -5,8 +5,7 @@ spends one argon2 verification whether or not the username exists, so
 neither the response nor its timing says which usernames are real. The
 audit row records the actual reason for whoever reviews the log.
 
-Not built yet (see docs/ROADMAP.md): login rate limiting / lockout, SSO,
-MFA.
+Not built yet (see docs/ROADMAP.md): SSO, MFA.
 """
 
 from __future__ import annotations
@@ -33,19 +32,23 @@ from vigilia.domain.auth import (
     USERNAME_RE,
     AuthStore,
     AuthUnavailable,
+    LoginAttempts,
     PasswordHasher,
     Principal,
     describe_device,
     hash_token,
+    locked_until,
     new_token,
     session_state,
 )
 from vigilia.infra.db import get_audit_log, get_auth_store
+from vigilia.infra.login_attempts import get_login_attempts
 from vigilia.infra.passwords import get_password_hasher
 
 router = APIRouter(prefix="/v1", tags=["auth"])
 
 INVALID_LOGIN = "Invalid username or password"
+TOO_MANY_ATTEMPTS = "Too many failed sign-in attempts. Try again in 15 minutes."
 
 
 @router.post("/auth/login")
@@ -57,8 +60,22 @@ def login(
     audit: AuditLog = Depends(get_audit_log),  # noqa: B008
     hasher: PasswordHasher = Depends(get_password_hasher),  # noqa: B008
     now: datetime = Depends(get_now),  # noqa: B008
+    attempts: LoginAttempts = Depends(get_login_attempts),  # noqa: B008
 ) -> MeOut:
     username = body.username.strip().lower()
+    recordable = username if USERNAME_RE.match(username) else None
+    until = locked_until(attempts.failures(username, now), now)
+    if until is not None:
+        try:
+            audit.append(audit_event(
+                request, now, LOGIN_FAILED, "denied", actor_username=recordable, details={"reason": "locked_out"},
+            ))  # fmt: skip
+        except AuditUnavailable as exc:
+            raise unavailable(exc) from exc
+        wait = max(1, int((until - now).total_seconds()))
+        raise HTTPException(
+            status_code=429, detail=TOO_MANY_ATTEMPTS, headers={"Retry-After": str(wait)},
+        )  # fmt: skip
     failure: tuple[str, int | None] | None = None  # (reason, user_id)
     try:
         user = store.find_login_user(username)
@@ -82,13 +99,15 @@ def login(
             # else may be a password typed into the wrong box.
             audit.append(audit_event(
                 request, now, LOGIN_FAILED, "failure", actor_user_id=user_id,
-                actor_username=username if USERNAME_RE.match(username) else None, details={"reason": reason},
+                actor_username=recordable, details={"reason": reason},
             ))  # fmt: skip
     except (AuthUnavailable, AuditUnavailable) as exc:
         raise unavailable(exc) from exc
 
     if failure is not None:
+        attempts.record_failure(username, now)
         raise HTTPException(status_code=401, detail=INVALID_LOGIN)
+    attempts.clear(username)
     if found is None:  # the session was just created; only a concurrent delete could do this
         raise HTTPException(status_code=503, detail="Session could not be read back")
     set_session_cookie(response, token)

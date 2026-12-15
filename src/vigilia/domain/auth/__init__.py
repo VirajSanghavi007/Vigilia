@@ -24,6 +24,8 @@ LEDGER_READ = "ledger:read"
 AUDIT_READ = "audit:read"
 ALERTS_READ = "alerts:read"
 ALERTS_WRITE = "alerts:write"
+GRAPH_READ = "graph:read"
+INGEST_WRITE = "ingest:write"
 
 # A session ends after 15 minutes without a request, and after 12 hours
 # however active it is (one working day; then sign in again).
@@ -232,3 +234,29 @@ class AuthStore(Protocol):
     def known_roles(self) -> set[str]: ...
 
     def create_user(self, user: NewUser, audit: NewAuditEvent) -> int: ...
+
+
+# Login lockout: after MAX_FAILED_LOGINS failures for one username inside
+# FAILURE_WINDOW, further attempts are refused until LOCKOUT has passed since
+# the last failure. Counted per username, not per IP, so a slow distributed
+# guess at one account is stopped too; the cost is that someone can lock a
+# known username out for 15 minutes, which is the usual trade-off.
+MAX_FAILED_LOGINS = 5
+FAILURE_WINDOW = timedelta(minutes=15)
+LOCKOUT = timedelta(minutes=15)
+
+
+def locked_until(failures: list[datetime], now: datetime) -> datetime | None:
+    recent = sorted(t for t in failures if now - t < FAILURE_WINDOW)
+    if len(recent) < MAX_FAILED_LOGINS:
+        return None
+    until = recent[-1] + LOCKOUT
+    return until if until > now else None
+
+
+class LoginAttempts(Protocol):
+    def failures(self, username: str, now: datetime) -> list[datetime]: ...
+
+    def record_failure(self, username: str, now: datetime) -> None: ...
+
+    def clear(self, username: str) -> None: ...

@@ -43,7 +43,7 @@ class TestLogin:
         r = api.login()
         assert r.status_code == 200
         body = r.json()
-        assert (body["username"], body["user_id"], body["roles"], body["permissions"]) == ("alice", "1", ["analyst"], ["ledger:read"])
+        assert (body["username"], body["user_id"], body["roles"], body["permissions"]) == ("alice", "1", ["analyst"], ["graph:read", "ledger:read"])
         assert body["last_login_at"] is not None
         c = cookie_header(r).lower()
         for attr in ("vigilia_session=", "httponly", "secure", "samesite=strict", "path=/", "max-age=43200"):

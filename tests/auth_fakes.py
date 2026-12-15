@@ -29,6 +29,8 @@ from vigilia.domain.audit import (
 )
 from vigilia.domain.auth import (
     AUDIT_READ,
+    GRAPH_READ,
+    INGEST_WRITE,
     LEDGER_READ,
     AuthUnavailable,
     InvalidNewUser,
@@ -42,7 +44,12 @@ from vigilia.domain.auth import (
 T0 = datetime(2026, 3, 2, 9, 0, tzinfo=UTC)
 PASSWORD = "correct horse battery"  # noqa: S105 (test fixture)
 
-ROLE_PERMISSIONS = {"analyst": {LEDGER_READ}, "auditor": {LEDGER_READ, AUDIT_READ}, "nobody": set()}
+ROLE_PERMISSIONS = {
+    "analyst": {LEDGER_READ, GRAPH_READ},
+    "auditor": {LEDGER_READ, AUDIT_READ, GRAPH_READ},
+    "admin": {INGEST_WRITE},
+    "nobody": set(),
+}
 PERMISSIONS = [
     PermissionInfo(AUDIT_READ, "View the audit log"),
     PermissionInfo(LEDGER_READ, "View the ledger"),
