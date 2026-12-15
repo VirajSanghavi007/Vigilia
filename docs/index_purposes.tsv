@@ -40,8 +40,8 @@ frontend/src/components/OpsParts.tsx	Provides shared UI building blocks for oper
 frontend/src/components/Panels.tsx	Renders typology breakdown and geographic risk dashboard panels.
 frontend/src/components/ProfilePage.tsx	Displays the signed-in user profile, permissions, active sessions, and preferences.
 frontend/src/components/QueueParts.tsx	Provides shared stat cards, tabs, pills, and bulk action controls for queues.
-frontend/src/components/ReportsPage.tsx	Renders the regulatory report register and filing workflow status.
-frontend/src/components/RulesPage.tsx	Displays the detection rule library, model health metrics, and rule details.
+frontend/src/components/ReportsPage.tsx	Shows the live SAR register and creates or edits SARs linked to source alerts.
+frontend/src/components/RulesPage.tsx	Shows the live detection rule library, alert counts and metadata editors.
 frontend/src/components/ScopeContext.tsx	Provides React context for persisting workspace filter scope across pages.
 frontend/src/components/SettingsPage.tsx	Renders workspace administration settings for general, security, notifications, and audit.
 frontend/src/components/Sidebar.tsx	Renders the main navigation sidebar with workspace, management, and admin links.
@@ -79,3 +79,15 @@ frontend/src/lib/analyticsApi.ts	Typed client for the /v1/analytics dashboard, r
 frontend/src/routes.ts	Route paths and link builders shared by every page.
 frontend/src/lib/csv.ts	Turns table rows into CSV text and downloads it as a dated vigilia-<name>.csv file.
 frontend/src/components/Notice.tsx	App-wide toast: NoticeProvider, useNotice to show a short message after a button click, useExport to download rows as CSV and confirm it.
+frontend/src/components/GovernanceParts.tsx	Shared loading, save feedback and form controls for the Rules and SAR registers.
+frontend/src/lib/governanceApi.ts	Typed client for rule metadata and SAR records.
+frontend/tests/fakeGovernanceApi.ts	In-memory rules and SAR API used by page tests.
+frontend/tests/integration/governance-pages.test.tsx	Exercises loading, validation and persisted changes through the rule and SAR pages.
+src/vigilia/api/v1/routers/governance.py	Serves rule metadata and SARs with alert permissions and audit context.
+src/vigilia/domain/governance.py	Defines rule and SAR records, report evidence validation and filing state.
+src/vigilia/infra/db/governance_repo.py	Persists rules and SARs with live alert counts and transactional audit records.
+src/vigilia/infra/db/migrations/versions/0006_reports_rules.py	Creates the rule library and SAR register and seeds detector metadata.
+tests/integration/test_governance_postgres.py	Verifies rule counts, SAR persistence and audit atomicity in isolated Postgres schemas.
+tests/smoke/test_governance_smoke.py	Checks application startup and the rule and SAR OpenAPI routes.
+tests/unit/test_governance_domain.py	Checks SAR source evidence, identifiers and filing state.
+tests/unit/test_governance_router.py	Checks rule and SAR HTTP contracts and audit context using fake stores.

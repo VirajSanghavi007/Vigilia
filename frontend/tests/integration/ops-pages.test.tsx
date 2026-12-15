@@ -1,8 +1,12 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import App from "../../src/App";
+import { installFakeGovernanceApi } from "../fakeGovernanceApi";
+
+beforeEach(() => { installFakeGovernanceApi(); });
+afterEach(() => { vi.unstubAllGlobals(); });
 import { alertPath, casePath } from "../../src/routes";
 
 // Real App + real ops mock data (Transactions, Customers, Audit log and
@@ -51,62 +55,41 @@ describe("investigators", () => {
 
 describe("reports", () => {
   const R = "Regulatory report register";
-  const S = "Selected report";
 
-  it("orders open work first and moves the stepper with the opened report", async () => {
+  it("orders drafts first and filters persisted filings", async () => {
     const user = await open(/Reports/);
+    await screen.findByRole("button", { name: "Open SAR-2026-0148" });
     expect(cellText(R, 0)[0]).toContain("SAR-2026-0148");
-    expect(footer(R)).toBe("Showing 1–6 of 40 reports · September 2026");
-    const step = () => within(region(S)).queryByRole("listitem", { current: "step" });
-    expect(step()).toHaveTextContent("2 Narrative");
-    expect(within(region(S)).getByText("8 evidence files")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Open SAR-2026-0147" }));
-    expect(within(region(S)).getByRole("heading", { name: /SAR-2026-0147/ })).toBeInTheDocument();
-    expect(step()).toHaveTextContent("3 Approval");
-    await user.click(screen.getByRole("button", { name: "Open SAR-2026-0144" }));
-    expect(step()).toBeNull();
-    expect(within(region(S)).getAllByRole("listitem").filter((li) => li.classList.contains("done"))).toHaveLength(4);
-  });
-
-  it("groups Submitted and Accepted under Filed", async () => {
-    const user = await open(/Reports/);
-    await user.click(screen.getByRole("tab", { name: "Filed 28" }));
-    expect(cellText(R, 0).map((t) => t?.slice(0, 13))).toEqual(["CTR-2026-0082", "SAR-2026-0144"]);
+    expect(footer(R)).toMatch(/of 3 reports/);
+    await user.click(screen.getByRole("tab", { name: "Filed 1" }));
+    expect(cellText(R, 0)).toEqual([expect.stringContaining("SAR-2026-0144")]);
   });
 });
 
 describe("rules & models", () => {
   const L = "Detection rule library";
 
-  it("keeps stored priority order and flags rising false positives", async () => {
+  it("sorts by severity and shows the server's open count", async () => {
     const user = await open(/Rules & models/);
-    const order = () => cellText(L, 0).map((t) => t?.slice(0, 6));
+    await screen.findByText("TM-014");
+    const order = () => cellText(L, 0);
     const first = order();
-    expect(first[0]).toBe("TM-014");
-    expect(screen.getByText("+0.8 pts", { selector: ".entity-meta" })).toHaveClass("bad");
-    expect(screen.getByText(/design mock data/)).toBeInTheDocument();
+    expect(first[0]).toContain("TM-014");
+    expect(within(rows(L)[0]).getByText("7 open")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Priority: Highest first/ }));
     expect(order()).toEqual([...first].reverse());
   });
 
-  it("configures the selected rule from the Action column", async () => {
+  it("configures a selected rule and filters testing rules", async () => {
     const user = await open(/Rules & models/);
-    expect(within(region("Selected rule")).getByText("Velocity anomaly · Version 12")).toBeInTheDocument();
+    await screen.findByText("SC-003");
     const row = rows(L).find((r) => r.textContent?.startsWith("SC-003"))!;
-    await user.click(within(row).getByRole("button", { name: /Configure/ }));
+    await user.click(within(row).getByRole("button", { name: "Configure" }));
     expect(within(region("Selected rule")).getByRole("heading", { name: /SC-003/ })).toBeInTheDocument();
-    expect(within(region("Selected rule")).queryByText("Velocity anomaly · Version 12")).not.toBeInTheDocument();
-  });
-
-  it("shows only shadow rules under change requests", async () => {
-    const user = await open(/Rules & models/);
-    await user.click(screen.getByRole("tab", { name: "Change requests 2" }));
+    await user.click(screen.getByRole("tab", { name: "Change requests 1" }));
     expect(cellText(L, 0)).toEqual([expect.stringContaining("TM-041")]);
-    expect(within(rows(L)[0]).getByRole("button", { name: /Review test/ })).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Type"), "Screening");
     expect(within(region(L)).getByText("No rules match these filters")).toBeInTheDocument();
-    await user.click(screen.getByRole("tab", { name: /^Models/ }));
-    expect(within(region(L)).getByText(/Model monitoring card/)).toBeInTheDocument();
   });
 });
 
@@ -166,7 +149,7 @@ describe("workspace loading", () => {
 describe("header pills", () => {
   it.each([
     [/Transactions/, "Live ledger"], [/Customers/, "Live ledger"], [/Investigators/, "2 cases awaiting assignment"],
-    [/Reports/, "2 filings due today"], [/Rules & models/, "2 changes pending approval"], [/Audit log/, "Append-only · hash-chained"],
+    [/Reports/, "SAR register"], [/Rules & models/, "Rule library"], [/Audit log/, "Append-only · hash-chained"],
     [/Settings/, "Workspace configuration"], [/^Profile$/, "Personal account"], [/Transaction analytics/, "Memgraph · Claude"],
   ])("%s shows its Figma pill", async (nav, pill) => {
     await open(nav);

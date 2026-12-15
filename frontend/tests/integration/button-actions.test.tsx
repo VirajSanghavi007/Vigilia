@@ -3,11 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import App from "../../src/App";
+import { installFakeGovernanceApi } from "../fakeGovernanceApi";
 
 let blobs: Blob[] = [];
 let downloads: string[] = [];
 
 beforeEach(() => {
+  installFakeGovernanceApi();
   blobs = [];
   downloads = [];
   vi.stubGlobal("URL", Object.assign(URL, {
@@ -21,6 +23,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 async function open(page: RegExp) {
@@ -85,20 +88,27 @@ describe("create buttons", () => {
   it("creates a draft report at the top of the register and opens it", async () => {
     const user = await open(/Reports/);
     await user.click(screen.getByRole("button", { name: "Create report" }));
-    expect(screen.getByRole("button", { name: "Open SAR-2026-0149" })).toBeInTheDocument();
+    await user.type(within(region("Regulatory report register")).getByLabelText("Report title"), "New SAR");
+    await user.type(screen.getByLabelText("Alert IDs"), "ALT-000001");
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    expect(await screen.findByRole("button", { name: "Open SAR-2026-0149" })).toBeInTheDocument();
     expect(notice()).toHaveTextContent("Draft SAR-2026-0149 created");
   });
 
   it("answers Schedule report", async () => {
     const user = await open(/Reports/);
     await user.click(screen.getByRole("button", { name: "Schedule report" }));
-    expect(notice()).toHaveTextContent("Scheduled exports are not part of this demo");
+    expect(notice()).toHaveTextContent("Automated report scheduling is unavailable");
   });
 
   it("creates a shadow-testing rule", async () => {
     const user = await open(/Rules & models/);
     await user.click(screen.getByRole("button", { name: "Create rule" }));
-    expect(notice()).toHaveTextContent(/Rule TM-\d{3} created in shadow testing/);
+    await user.type(screen.getByLabelText("Rule key"), "custom_rule");
+    await user.type(screen.getByLabelText("Rule name"), "Custom rule");
+    await user.click(screen.getByRole("button", { name: "Save new rule" }));
+    expect(await screen.findByRole("heading", { name: /Selected rule · custom_rule/ })).toBeInTheDocument();
+    expect(notice()).toHaveTextContent("Rule custom_rule created in testing");
   });
 });
 

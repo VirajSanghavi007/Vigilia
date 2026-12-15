@@ -3,6 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import App from "../../src/App";
+import { installFakeGovernanceApi } from "../fakeGovernanceApi";
+
 import { installFakeLedgerApi } from "../fakeLedgerApi";
 
 const pages: [RegExp, string, string[]][] = [
@@ -18,7 +20,7 @@ const pages: [RegExp, string, string[]][] = [
 
 describe("operations pages smoke", () => {
   // Audit log and Profile read /v1/audit and /v1/me*.
-  beforeEach(() => { installFakeLedgerApi(); });
+  beforeEach(() => { installFakeLedgerApi(); installFakeGovernanceApi(); });
   afterEach(() => { vi.unstubAllGlobals(); });
 
   it.each(pages)("renders %s without errors", async (nav, title, regions) => {

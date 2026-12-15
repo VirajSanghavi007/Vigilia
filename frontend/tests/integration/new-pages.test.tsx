@@ -1,13 +1,14 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../../src/App";
 import { audit } from "../../src/data/ops";
 import { getAlertQueue, getCases } from "../../src/data/queue";
 import { DEFAULT_SCOPE, inScope, scopeOfQueueAlert, type Scope } from "../../src/lib/scope";
 import { setThemePref, THEME_KEY } from "../../src/lib/theme";
 import { alertPath, auditPath, casePath, paths, reportPath, rulePath } from "../../src/routes";
+import { installFakeGovernanceApi } from "../fakeGovernanceApi";
 import { installFakeLedgerApi } from "../fakeLedgerApi";
 
 function Where() {
@@ -43,6 +44,7 @@ afterEach(() => {
 });
 
 describe("record detail pages", () => {
+  beforeEach(() => { installFakeGovernanceApi(); });
   it("links an alert to its rule, case and audit trail", async () => {
     const user = at(alertPath("ALT-92841"));
     expect(h1()).toHaveTextContent(/^Alert ALT-92841/);
@@ -50,9 +52,8 @@ describe("record detail pages", () => {
     expect(within(region("Audit trail")).getByRole("link", { name: "EVT-20260928-094631-2841" })).toBeInTheDocument();
     await user.click(within(region("Alert summary")).getByRole("link", { name: /TM-014/ }));
     expect(where()).toBe(rulePath("TM-014"));
-    expect(h1()).toHaveTextContent(/^TM-014 · /);
-    expect(within(region("Open alerts from this rule")).getByRole("link", { name: "ALT-92841" })).toBeInTheDocument();
-    expect(within(region("Change history")).getByRole("link", { name: "EVT-20260928-095208-0014" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: /^TM-014 · / })).toBeInTheDocument();
+    expect(within(region("Detection logic")).getByLabelText("Description")).toHaveValue("Velocity anomaly description");
   });
 
   it("links a case to its alerts, filings and events", async () => {
@@ -62,10 +63,9 @@ describe("record detail pages", () => {
     expect(within(region("Audit trail")).getByRole("link", { name: "EVT-20260928-095412-4821" })).toBeInTheDocument();
     await user.click(within(region("Regulatory filings")).getByRole("link", { name: "SAR-2026-0148" }));
     expect(where()).toBe(reportPath("SAR-2026-0148"));
-    // A draft has its evidence in and is on the narrative.
-    expect(within(screen.getByRole("list", { name: "Filing steps" })).getByText(/2 Narrative/).closest("li")).toHaveAttribute("aria-current", "step");
-    await user.click(within(region("Filing")).getByRole("link", { name: "AML-4821" }));
-    expect(where()).toBe(casePath("AML-4821"));
+    const filing = await screen.findByRole("region", { name: "Filing" });
+    expect(within(filing).getByLabelText("Narrative")).toHaveValue("Alert evidence");
+    expect(within(filing).getByRole("link", { name: "ALT-000001" })).toHaveAttribute("href", alertPath("ALT-000001"));
   });
 
   it("opens the record behind an audit event", async () => {
@@ -92,7 +92,7 @@ describe("record detail pages", () => {
     [auditPath("EVT-0"), "Audit event", "Audit log", paths.audit],
   ])("%s is not found and leads back to the list", async (path, noun, list, to) => {
     const user = at(path);
-    expect(h1()).toHaveTextContent(`${noun} not found`);
+    await waitFor(() => expect(h1()).toHaveTextContent(noun + " not found"));
     await user.click(within(region("Record not found")).getByRole("link", { name: `Open ${list}` }));
     expect(where()).toBe(to);
   });

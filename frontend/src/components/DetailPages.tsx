@@ -2,11 +2,12 @@ import type { ReactNode } from "react";
 import { ArrowRight, ChevronLeft } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import type { Case } from "../data/types";
-import { audit, reports, rules } from "../data/ops";
+import { audit, reports } from "../data/ops";
 import { getAlertQueue, getCases } from "../data/queue";
-import { filingStep, stepState } from "../lib/ops";
+import { useState } from "react";
+import { fetchReport, fetchRule, type DetectionRule, type SarReport } from "../lib/governanceApi";
 import { caseFor } from "../lib/queue";
-import { alertsForCase, alertsForRule, eventsFor, findById, reportsForCase } from "../lib/records";
+import { alertsForCase, eventsFor, findById, reportsForCase } from "../lib/records";
 import { actionLabel, detailLines, fetchAuditEvent, isAuditId, resultLabel } from "../lib/auditApi";
 import { canUseDemoAlerts, fetchAlert, isApiAlertId, toCase, toQueueAlert, type AlertDetail, type QueueAlertRow } from "../lib/alertsApi";
 import { formatCents, humanize, utcParts } from "../lib/ledgerApi";
@@ -16,7 +17,10 @@ import { ApiErrorNote } from "./LedgerParts";
 import { useApi } from "./useLedger";
 import { useLedgerNow } from "./LedgerMeta";
 import { Header } from "./Header";
-import { Facts, Note } from "./OpsParts";
+import { RegisterLoad } from "./GovernanceParts";
+import { ReportEditor } from "./ReportsPage";
+import { RuleEditor } from "./RulesPage";
+import { Facts, More, Note } from "./OpsParts";
 import { AlertLoadNotice, AlertNote, Assignee, SeverityPill, StatusPill, useAlertEdits } from "./QueueParts";
 
 interface Shell { title: string; subtitle: string; pill: string; pillTone?: "red" | "teal"; back: [string, string]; children: ReactNode; refreshedMinsAgo: number }
@@ -211,7 +215,7 @@ function LiveAlertRecord({ detail, caseView }: { detail: AlertDetail; caseView: 
       pill={caseView && c ? (c.overdue ? "Overdue" : `${c.priority} priority`) : `${a.severity} · score ${a.score}`}
       back={caseView ? casesBack : alertsBack} refreshedMinsAgo={0}>
       <section className="grid-2">
-        {caseView && c ? <CaseFacts item={c}>{actions}</CaseFacts> : <AlertFacts alert={a}>{actions}</AlertFacts>}
+        {caseView && c ? <CaseFacts item={c}>{actions}</CaseFacts> : <AlertFacts alert={a} ruleId={detail.rule}>{actions}</AlertFacts>}
         <div className="card" role="region" aria-label="Related records">
           <h2>Related records</h2>
           {caseView && <p><Link className="link" to={alertPath(a.id)}>View alert {a.id}</Link></p>}
@@ -237,56 +241,55 @@ function LiveAlertRecord({ detail, caseView }: { detail: AlertDetail; caseView: 
 }
 
 export function RuleDetailPage({ refreshedMinsAgo }: { refreshedMinsAgo: number }) {
-  const { id } = useParams();
-  const r = findById(rules.rows, id);
-  if (!r) return <NotFound noun="Rule" id={id} back={rulesBack} refreshedMinsAgo={refreshedMinsAgo} />;
-  const d = rules.detail[r.id];
+  const id = useParams().id ?? "";
+  return <RuleRecord key={id} id={id} refreshedMinsAgo={refreshedMinsAgo} />;
+}
+
+function RuleRecord({ id, refreshedMinsAgo }: { id: string; refreshedMinsAgo: number }) {
+  const load = useApi(id, (signal) => fetchRule(id, signal));
+  const [saved, setSaved] = useState<DetectionRule>();
+  if (load.status === "error" && load.error.status === 404) return <NotFound noun="Rule" id={id} back={rulesBack} refreshedMinsAgo={refreshedMinsAgo} />;
+  const rule = saved ?? (load.status === "ok" ? load.data : undefined);
   return (
-    <DetailShell title={`${r.id} · ${r.name}`} subtitle={`${r.logic} · ${r.ownerTeam}`} pill={r.status === "Active" ? "Active in production" : "Shadow testing"} pillTone="teal" back={rulesBack} refreshedMinsAgo={refreshedMinsAgo}>
-      <section className="grid-2">
-        <div className="card" role="region" aria-label="Detection logic">
-          <h2>Detection logic</h2>
-          {d && <p className="card-sub">{d.version}</p>}
-          <p className="narrative">{d?.logic ?? `${r.logic}: ${r.logicSub}.`}</p>
-          <Facts items={[
-            ["Alerts · 30d", `${r.alerts} · ${r.alertsNote}`], ["False-positive rate", `${r.fpr}% · ${r.fprDelta}`],
-            ["Owner", `${r.owner} · ${r.ownerTeam}`], ["Last updated", `${r.updated} · ${r.updatedNote}`], ...(d?.facts ?? []),
-          ]} />
-          {d && <Note>{d.note}</Note>}
-          <Note tone="warn">Design mock figures, not evaluated detection metrics.</Note>
-        </div>
-        <Linked title="Open alerts from this rule" empty="No open alerts raised by this rule." items={alertsForRule(getAlertQueue().alerts, r.id).map((a) => ({ id: a.id, label: a.entity, meta: <SeverityPill level={a.severity} /> }))} />
-      </section>
-      <Linked title="Change history" empty="No audited changes to this rule yet." items={eventItems(r.id)} />
+    <DetailShell title={rule ? id + " · " + rule.name : id} subtitle="Detection rule" pill={rule ? humanize(rule.status) : "Rule library"} back={rulesBack} refreshedMinsAgo={refreshedMinsAgo}>
+      <RegisterLoad load={load} noun="rule" />
+      {rule && <section className="card" aria-label="Detection logic">
+        <h2>Detection logic</h2>
+        <Facts items={[
+          ["Typology", rule.typology], ["Severity", humanize(rule.severity)],
+          ["Alerts", rule.alert_count], ["Open alerts", rule.open_alert_count],
+          ["Created by", rule.created_by], ["Last updated · UTC", utcParts(rule.updated_at).join(" · ")],
+        ]} />
+        <RuleEditor rule={rule} onSave={setSaved} />
+        <More to={paths.audit}>Review changes</More>
+      </section>}
     </DetailShell>
   );
 }
 
-const WORKFLOW = ["Evidence", "Narrative", "Approval", "Submit"] as const;
-
 export function ReportDetailPage({ refreshedMinsAgo }: { refreshedMinsAgo: number }) {
-  const { id } = useParams();
-  const r = findById(reports.rows, id);
-  if (!r) return <NotFound noun="Report" id={id} back={reportsBack} refreshedMinsAgo={refreshedMinsAgo} />;
-  const d = reports.detail[r.id];
-  const current = filingStep(r.status);
+  const id = useParams().id ?? "";
+  return <ReportRecord key={id} id={id} refreshedMinsAgo={refreshedMinsAgo} />;
+}
+
+function ReportRecord({ id, refreshedMinsAgo }: { id: string; refreshedMinsAgo: number }) {
+  const load = useApi(id, (signal) => fetchReport(id, signal));
+  const [saved, setSaved] = useState<SarReport>();
+  if (load.status === "error" && load.error.status === 404) return <NotFound noun="Report" id={id} back={reportsBack} refreshedMinsAgo={refreshedMinsAgo} />;
+  const report = saved ?? (load.status === "ok" ? load.data : undefined);
   return (
-    <DetailShell title={r.id} subtitle={`${r.subject} · ${r.type}`} pill={r.status} pillTone={r.status === "Draft" ? "red" : "teal"} back={reportsBack} refreshedMinsAgo={refreshedMinsAgo}>
-      <section className="grid-2">
-        <div className="card" role="region" aria-label="Filing">
-          <h2>Filing <StatusPill status={r.status} /></h2>
-          <ol className="stepper" aria-label="Filing steps">
-            {WORKFLOW.map((s, i) => <li key={s} className={stepState(i, current)} aria-current={i === current ? "step" : undefined}><span className="step-dot" />{i + 1} {s}</li>)}
-          </ol>
-          {d && <p className="narrative">{d.narrative}</p>}
-          <Facts items={[
-            ["Source", <RecordLink key="s" id={r.ref} />], ["Prepared by", d?.preparer ?? r.preparer], ["Reviewer", d?.reviewer ?? r.reviewer ?? "Not required"],
-            ["Deadline · UTC", `${r.deadline} · ${r.deadlineNote}`], ["Last updated", r.updated], ["Status note", r.note],
-          ]} />
-          {d && <Note tone="warn">{d.nextStep}</Note>}
-        </div>
-        <Linked title="Audit trail" empty="No audited actions on this filing yet." items={eventItems(r.id)} />
-      </section>
+    <DetailShell title={id} subtitle={report?.title ?? "Suspicious activity report"} pill={report ? humanize(report.status) : "SAR register"} back={reportsBack} refreshedMinsAgo={refreshedMinsAgo}>
+      <RegisterLoad load={load} noun="report" />
+      {report && <section className="card" aria-label="Filing">
+        <h2>Filing <StatusPill status={humanize(report.status)} /></h2>
+        <Facts items={[
+          ["Customer", report.customer_id], ["Prepared by", report.created_by],
+          ["Created · UTC", utcParts(report.created_at).join(" · ")],
+          ["Filed · UTC", report.filed_at ? utcParts(report.filed_at).join(" · ") : "Pending"],
+        ]} />
+        <ReportEditor report={report} onSave={setSaved} />
+        <More to={paths.audit}>View audit history</More>
+      </section>}
     </DetailShell>
   );
 }

@@ -105,7 +105,7 @@ export function queryString(params: Record<string, string | number | boolean | s
 /** Fired on window whenever the API answers 401: the session store listens and shows sign-in. */
 export const UNAUTHORIZED_EVENT = "vigilia:unauthorized";
 
-type RequestOptions = { method?: "GET" | "POST" | "DELETE"; body?: unknown; signal?: AbortSignal };
+type RequestOptions = { method?: "GET" | "POST" | "PATCH" | "DELETE"; body?: unknown; signal?: AbortSignal };
 
 /**
  * Every /v1 call goes through here: same-origin, so the HttpOnly session
