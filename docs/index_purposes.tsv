@@ -96,3 +96,9 @@ src/vigilia/infra/db/investigators_repo.py	Postgres repository aggregating activ
 src/vigilia/api/v1/schemas/investigators.py	Pydantic request and response schemas for the investigators endpoints.
 src/vigilia/api/v1/routers/investigators.py	FastAPI router for listing investigator workload and auto-assigning open alerts.
 frontend/src/lib/investigatorsApi.ts	Typed client and row-mapping helpers for the /v1/investigators endpoints.
+scripts/sync_ledger_to_memgraph.py	Runs the resumable Postgres ledger sync with a configurable hot window.
+src/vigilia/domain/graph/ledger.py	Defines the sync and tiered transfer graph protocols and results.
+src/vigilia/infra/graph/ledger_sync.py	Streams the ledger into Memgraph and routes dated transfer reads across tiers.
+tests/unit/test_ledger_graph_sync.py	Covers checkpoint validation, batch writes, and graph routing with mocked services.
+tests/integration/test_ledger_graph_sync_integration.py	Verifies restart, backfill, eviction, and replacement against isolated Postgres and Memgraph data.
+tests/smoke/test_ledger_graph_sync_smoke.py	Exercises the sync CLI with a mocked job.

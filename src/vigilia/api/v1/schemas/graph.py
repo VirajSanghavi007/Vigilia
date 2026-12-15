@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -37,10 +37,18 @@ class EdgeOut(BaseModel):
     target: str
 
 
-class QueryOut(BaseModel):
-    cypher: str
-    explanation: str | None = None
+class GraphOut(BaseModel):
     columns: list[str]
     rows: list[list[Any]]
     nodes: list[NodeOut]
     edges: list[EdgeOut]
+
+
+class QueryOut(GraphOut):
+    cypher: str
+    explanation: str | None = None
+
+
+class TransfersOut(BaseModel):
+    tier: Literal["hot", "cold"]
+    graph: GraphOut

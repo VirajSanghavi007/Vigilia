@@ -13,13 +13,17 @@ Domain errors map to HTTP status here so the page can say what went wrong:
 from __future__ import annotations
 
 from dataclasses import asdict
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import AwareDatetime
 
-from vigilia.api.v1.schemas.graph import AskIn, QueryIn, QueryOut, SchemaOut
+from vigilia.api.v1.schemas.graph import AskIn, QueryIn, QueryOut, SchemaOut, TransfersOut
 from vigilia.api.v1.security import require_permission
-from vigilia.domain.auth import GRAPH_READ
+from vigilia.domain.auth import GRAPH_READ, LEDGER_READ
+from vigilia.domain.graph.ledger import LedgerGraphReader
 from vigilia.domain.graph.query import (
+    MAX_ROWS,
     CypherGenerator,
     CypherRejected,
     GeneratorRefused,
@@ -31,7 +35,7 @@ from vigilia.domain.graph.query import (
     ask_graph,
     validate_read_only,
 )
-from vigilia.infra.graph import get_graph_query_store
+from vigilia.infra.graph import get_graph_query_store, get_ledger_graph_reader
 from vigilia.infra.llm import get_cypher_generator
 
 router = APIRouter(prefix="/v1/graph", tags=["graph"], dependencies=[Depends(require_permission(GRAPH_READ))])
@@ -80,4 +84,19 @@ def query(body: QueryIn, store: GraphQueryStore = Depends(get_graph_query_store)
         cypher = validate_read_only(body.cypher)
         return _out(cypher, store.run_read(cypher))
     except (CypherRejected, QueryFailed, GraphUnavailable) as exc:
+        raise _http(exc) from exc
+
+
+@router.get("/transfers", dependencies=[Depends(require_permission(LEDGER_READ))])
+def transfers(
+    start: AwareDatetime,
+    end: AwareDatetime,
+    store: Annotated[LedgerGraphReader, Depends(get_ledger_graph_reader)],
+    limit: Annotated[int, Query(ge=1, le=MAX_ROWS)] = MAX_ROWS,
+) -> TransfersOut:
+    if start >= end:
+        raise HTTPException(status_code=400, detail="start must precede end")
+    try:
+        return TransfersOut(**asdict(store.transfers(start, end, limit)))
+    except GraphUnavailable as exc:
         raise _http(exc) from exc

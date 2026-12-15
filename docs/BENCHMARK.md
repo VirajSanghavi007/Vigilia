@@ -1043,6 +1043,74 @@ insert into one round trip (a single SQL function), not removing the lock.
 event order in batches inside one REPEATABLE READ snapshot; linear in the
 chain length).
 
+## Step 13d: Postgres ledger sync and hot/cold transfer queries
+
+Postgres remains the source of truth for every transfer. Memgraph holds the
+latest 90 UTC calendar dates, including the ledger's last date. With the
+dev-7 ledger ending on 2026-01-01, the default window is
+`[2025-10-04T00:00Z, 2026-01-02T00:00Z)`. A read-only SQL count found
+1,094,911 hot transfers out of 8,691,062 ledger transfers (12.6%).
+
+Run `python scripts/sync_ledger_to_memgraph.py --days 90` with `PYTHONPATH=src`
+and the deployment's `DATABASE_URL` and `MEMGRAPH_URI`. The job takes a
+read-only Postgres snapshot and an advisory lock per ledger table. It streams
+50,000 rows at a time in transaction ID order and writes up to 2,000 transfers
+per Memgraph transaction. It merges `Customer` and `Account` nodes by ID,
+`OWNS` relationships for internal accounts, and directed `TRANSFER` relationships
+by endpoint and transaction ID. The target reserves these labels and relationship
+types for one source ledger. Each batch commits its transfers and watermark
+together. The graph becomes eligible for reads after eviction and sync finish.
+The checkpoint lives in Memgraph and requires no Postgres migration.
+
+Rows outside the window are evicted in batches, followed by orphan accounts
+and customers. A wider window or a detected lower-ID backfill replays the hot
+window with idempotent merges. The sync checks the previous ID range's row
+count to detect backfills. A replaced Postgres relation triggers a rebuild.
+The loader's shard count helps the reader detect a new shard even when it
+leaves the latest timestamp and highest ID unchanged. An out-of-band insert
+with a lower ID and timestamp can become visible on the next sync. Use the
+ledger loader for shard imports and use a dedicated Memgraph target if
+pointing the job at a different Postgres installation.
+
+`GET /v1/graph/transfers` requires graph and ledger read access. It accepts
+timezone-aware `start` (inclusive) and `end` (exclusive), with an optional
+`limit` of 1 to 200. It returns a table and graph from Memgraph when the
+requested range is covered by the published window. For archived or mixed
+ranges, an unavailable graph, or an incomplete or stale checkpoint, it reads
+the whole requested range from Postgres in the same timestamp and ID order.
+The result reports its `hot` or `cold` tier. The existing arbitrary Cypher
+endpoints query Memgraph directly.
+
+| Isolated dev-7 slice, last 30 ledger dates | Transfers | Sync time | Throughput |
+|---|---:|---:|---:|
+| Transfers touching the first 50 customers by ID | 1,749 | 0.30 s | 5,900/s |
+| Transfers touching the first 1,000 customers by ID | 37,561 | 3.55 to 3.75 s | 10,000 to 10,600/s |
+
+The slice included counterparties and counted each transfer once. The larger
+slice had 9,108 accounts and 2,183 customers. Temporary Postgres schemas held
+the sample rows, and each run used a unique Memgraph prefix. The timings
+include indexes, streaming and checkpoint writes. They exclude sample
+extraction and cleanup. The sample transfer counts matched in Memgraph, and
+the temporary graph data, indexes and Postgres schemas were removed.
+
+The larger sample projects roughly **1.7 to 1.8 minutes** for the initial
+90-day sync at its observed throughput. The smaller sample's rate projects
+roughly 3.1 minutes. Neither estimate accounts for the full ledger's ID-order
+scan, changing account degrees, or contention with the demo.
+
+On the second larger run, Memgraph's instance-wide `memory_tracked` rose from
+305.05 MiB to 718.05 MiB immediately after sync and settled to 307.81 MiB
+after 15 seconds with the sample still present. RSS rose from 784.45 MiB
+to 1.16 GiB and settled to 788.94 MiB. Linear scaling by transfer count
+gives roughly **80 MiB additional settled tracked memory**, or **130 MiB
+additional settled RSS**, but the running demo and differing ratios of
+accounts to transfers make both estimates noisy. Scaling the immediate
+tracked delta gives roughly **12 GiB** if temporary allocations accumulate
+across the entire import as they did across the short sample. Garbage
+collection reclaimed most of that allocation in the measured slice, so
+full-window peak memory remains unverified. Use the sample to size a
+dedicated trial before enabling the full sync on the laptop.
+
 ## Sources (Memgraph official documentation, unless noted)
 
 - [Import best practices](https://memgraph.com/docs/data-migration/best-practices) — batch size guidance (10K–100K elements), pre-import indexing
