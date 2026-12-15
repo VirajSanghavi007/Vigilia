@@ -17,6 +17,8 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, time
 from typing import Any
 
+from psycopg2 import sql
+
 from vigilia.domain.analytics import (
     MAX_SEARCH_HITS,
     UNIT_LABELS,
@@ -101,9 +103,9 @@ def scope_where(scope: AnalyticsScope) -> tuple[str, list[Any]]:
     return "WHERE " + " AND ".join(clauses), params
 
 
-def scoped_sql(select: str, scope: AnalyticsScope, tail: str = "") -> tuple[str, list[Any]]:
+def scoped_sql(select: str, scope: AnalyticsScope, tail: str = "") -> tuple[sql.Composed, list[Any]]:
     where, params = scope_where(scope)
-    return f"{select} {_OWNED_FROM} {where} {tail}", params  # nosec B608 (fixed fragments only)
+    return sql.SQL(" ").join(map(sql.SQL, (select, _OWNED_FROM, where, tail))), params
 
 
 def account_label(account_id: int, is_internal: bool, customer_id: int | None) -> str:
@@ -116,9 +118,9 @@ class PostgresLedgerAnalytics:
     def __init__(self, reader: PostgresLedgerReader) -> None:
         self._db = reader
 
-    def _all(self, sql: str, params: list[Any] | tuple = ()) -> list[tuple]:
+    def _all(self, query: str | sql.Composable, params: list[Any] | tuple = ()) -> list[tuple]:
         with self._db._cursor() as cur:
-            cur.execute(sql, params)
+            cur.execute(query, params)
             return cur.fetchall()
 
     def last_day(self) -> date | None:
@@ -151,17 +153,16 @@ class PostgresLedgerAnalytics:
                 WHERE acc.customer_id = a.customer_id AND acc.country = %s
             )""")
             params.append(scope.country)
-        where = " AND ".join(clauses)
-        sql = """
+        query = sql.SQL("""
         WITH scoped AS (
             SELECT a.id, a.typology, a.severity, a.score, a.amount_cents, a.status, a.detected_at, a.due_at,
                    (CASE WHEN c.customer_type = 'individual' THEN 'Individual'
                          WHEN c.customer_id IS NULL THEN 'Customer' ELSE 'Corporate' END)
                        || ' ' || a.customer_id AS customer_name
             FROM alerts a LEFT JOIN customers c ON c.customer_id = a.customer_id
-            WHERE """ + where + ") " + _ALERT_PANELS
+            WHERE {}) {}""").format(sql.SQL(" AND ").join(map(sql.SQL, clauses)), sql.SQL(_ALERT_PANELS))
         params.append(utc_midnight(scope.period.end))
-        flagged, high_risk, cases, breaches, severity, typologies, ranked = self._all(sql, params)[0]
+        flagged, high_risk, cases, breaches, severity, typologies, ranked = self._all(query, params)[0]
         return AlertPanels(
             flagged, high_risk, cases, breaches, severity, typologies,
             [TopAlert(f"ALT-{alert_id:06d}", *values) for alert_id, *values in ranked],

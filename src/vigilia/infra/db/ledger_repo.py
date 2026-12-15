@@ -19,6 +19,7 @@ from typing import Any
 
 import psycopg2
 import psycopg2.pool
+from psycopg2 import sql
 
 from vigilia.domain.ledger import (
     CustomerFilter,
@@ -66,7 +67,6 @@ _DIRECTION_SQL = {
 
 
 # The owning side (see domain/ledger): the sender when ours, else the receiver.
-_OWNER_CUSTOMER = "(CASE WHEN s.is_internal THEN s.customer_id ELSE d.customer_id END)"
 _OWNER_COUNTRY = "(CASE WHEN s.is_internal THEN s.country ELSE d.country END)"
 
 
@@ -108,7 +108,10 @@ def transaction_where(
         clauses.append("(t.tx_id = %s OR t.src_account_id = ANY(%s) OR t.dst_account_id = ANY(%s))")
         params += [flt.search_id, search_accounts or [], search_accounts or []]
     if flt.customer_type is not None:
-        clauses.append(f"{_OWNER_CUSTOMER} IN (SELECT customer_id FROM customers WHERE customer_type = %s)")
+        clauses.append(
+            "(CASE WHEN s.is_internal THEN s.customer_id ELSE d.customer_id END) "
+            "IN (SELECT customer_id FROM customers WHERE customer_type = %s)"
+        )
         params.append(flt.customer_type)
     if flt.country is not None:
         clauses.append(f"{_OWNER_COUNTRY} = %s")
@@ -116,8 +119,8 @@ def transaction_where(
     return clauses, params
 
 
-def _where_sql(clauses: list[str]) -> str:
-    return ("WHERE " + " AND ".join(clauses)) if clauses else ""
+def _where_sql(clauses: list[str]) -> sql.Composable:
+    return sql.SQL("WHERE {}").format(sql.SQL(" AND ").join(map(sql.SQL, clauses))) if clauses else sql.SQL("")
 
 
 def _utc_midnight(ts) -> bool:
@@ -294,9 +297,11 @@ class PostgresLedgerReader:
             if after is not None:
                 clauses.append("(t.ts, t.tx_id) < (%s, %s)" if newest_first else "(t.ts, t.tx_id) > (%s, %s)")
                 params += [after[0], after[1]]
-            order = "DESC" if newest_first else "ASC"
-            sql = f"{_TX_SELECT} {_where_sql(clauses)} ORDER BY t.ts {order}, t.tx_id {order} LIMIT %s"  # nosec B608 (fixed fragments only)
-            cur.execute(sql, [*params, limit + 1])
+            order = sql.SQL("DESC") if newest_first else sql.SQL("ASC")
+            query = sql.SQL("{} {} ORDER BY t.ts {order}, t.tx_id {order} LIMIT %s").format(
+                sql.SQL(_TX_SELECT), _where_sql(clauses), order=order
+            )
+            cur.execute(query, [*params, limit + 1])
             rows = cur.fetchall()
         items = [row_to_transaction(r, flt.customer_id) for r in rows[:limit]]
         nxt = transaction_cursor(items[-1], newest_first) if len(rows) > limit else None
@@ -306,20 +311,20 @@ class PostgresLedgerReader:
         with self._cursor() as cur:
             if rollup_eligible(flt):
                 clauses, params = rollup_where(flt)
-                cur.execute(_ROLLUP_SUMMARY + _where_sql(clauses), params)  # nosec B608 (fixed fragments)
+                cur.execute(sql.SQL(_ROLLUP_SUMMARY) + _where_sql(clauses), params)
             else:
                 customer_accounts, search_accounts = self._resolve(cur, flt)
                 if customer_accounts == []:
                     return TransactionSummary(0, 0, 0, 0, None, None)
                 clauses, params = transaction_where(flt, customer_accounts, search_accounts)
-                sql = f"""
+                query = sql.SQL("""
                     SELECT count(*), coalesce(sum(t.amount_cents), 0),
                            count(*) FILTER (WHERE s.country <> d.country),
                            coalesce(sum(t.amount_cents) FILTER (WHERE s.country <> d.country), 0),
                            min(t.ts), max(t.ts)
-                    {_TX_FROM_FOR_SUMMARY} {_where_sql(clauses)}
-                """  # nosec B608 (fixed fragments only)
-                cur.execute(sql, params)
+                    {} {}
+                """).format(sql.SQL(_TX_FROM_FOR_SUMMARY), _where_sql(clauses))
+                cur.execute(query, params)
             n, vol, xb_n, xb_vol, first, last = cur.fetchone()
         # sum() over BIGINT returns NUMERIC (Decimal): normalise to int.
         return TransactionSummary(
@@ -363,12 +368,12 @@ class PostgresLedgerReader:
         # The account count runs per returned row only (nested loop under the
         # LIMIT); transaction activity comes from the customer_activity rollup
         # (no row = no transactions yet).
-        sql = f"""
+        query = sql.SQL("""
             SELECT c.customer_id, c.customer_type, c.business_unit, c.industry, c.income_band,
                    c.onboard_date, c.close_date, c.home_branch, c.risk_tier,
                    a.n, coalesce(x.tx_count, 0), x.last_tx_ts
             FROM (
-                SELECT * FROM customers c {_where_sql(clauses)}
+                SELECT * FROM customers c {}
                 ORDER BY c.risk_rank DESC, c.customer_id ASC LIMIT %s
             ) c
             CROSS JOIN LATERAL (
@@ -376,9 +381,9 @@ class PostgresLedgerReader:
             ) a
             LEFT JOIN customer_activity x ON x.customer_id = c.customer_id
             ORDER BY c.risk_rank DESC, c.customer_id ASC
-        """  # nosec B608 (fixed fragments only)
+        """).format(_where_sql(clauses))
         with self._cursor() as cur:
-            cur.execute(sql, [*params, limit + 1])
+            cur.execute(query, [*params, limit + 1])
             rows = cur.fetchall()
         items = [
             CustomerRow(
@@ -393,9 +398,11 @@ class PostgresLedgerReader:
 
     def summarize_customers(self, flt: CustomerFilter) -> CustomerSummary:
         clauses, params = self._customer_where(flt)
-        sql = f"SELECT c.risk_tier, c.customer_type, count(*) FROM customers c {_where_sql(clauses)} GROUP BY 1, 2"  # nosec B608
+        query = sql.SQL("SELECT c.risk_tier, c.customer_type, count(*) FROM customers c {} GROUP BY 1, 2").format(
+            _where_sql(clauses)
+        )
         with self._cursor() as cur:
-            cur.execute(sql, params)
+            cur.execute(query, params)
             rows = cur.fetchall()
         by_tier: dict[str, int] = {}
         by_type: dict[str, int] = {}

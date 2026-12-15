@@ -7,6 +7,8 @@ from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
+from psycopg2.sql import Composable
+
 from vigilia.domain.analytics import (
     MAX_SEARCH_HITS,
     AlertPanels,
@@ -52,7 +54,8 @@ class TestScopeWhere:
         assert params[2:] == ["GB"]
 
     def test_scoped_sql_joins_select_from_where_tail(self):
-        sql, params = scoped_sql("SELECT 1", AnalyticsScope(P, "msb"), "GROUP BY 1")
+        query, params = scoped_sql("SELECT 1", AnalyticsScope(P, "msb"), "GROUP BY 1")
+        sql = query.as_string(None)
         assert sql.startswith("SELECT 1 ")
         assert "FROM transactions t" in sql and "JOIN customers c" in sql
         assert sql.rstrip().endswith("c.customer_type = %s GROUP BY 1")
@@ -75,7 +78,8 @@ class ScriptedCursor:
         self._current: list[tuple] = []
 
     def execute(self, sql, params=()):
-        self.executed.append((sql, tuple(params)))
+        query = sql.as_string(None) if isinstance(sql, Composable) else sql
+        self.executed.append((query, tuple(params)))
         self._current = self.results.pop(0)
 
     def fetchall(self):

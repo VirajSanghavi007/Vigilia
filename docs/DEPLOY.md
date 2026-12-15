@@ -216,24 +216,9 @@ Memgraph persists snapshots and WAL logs in the `memgraph_data` Docker volume (`
 
 ---
 
-## CI/CD Automated Deploy Setup
+## CI/CD
 
-`.github/workflows/ci-cd.yml` includes a `deploy` job gated on:
-
-1. `github.ref == 'refs/heads/production'` and `docker-build` passing (lint, unit tests, smoke tests, integration tests, security scans, and Trivy scan).
-2. Manual reviewer approval on the GitHub `production` environment.
-3. Repository or environment variable `DEPLOY_ENABLED` equal to `'true'` (disabled by default so pushes before a cloud account exists do not fail).
-
-When a VM is ready, configure the GitHub `production` environment:
-
-- **Variable**: `DEPLOY_ENABLED` = `true`
-- **Secrets**:
-  - `DEPLOY_HOST`: VM public IP or hostname
-  - `DEPLOY_USER`: SSH username on the VM (in the `docker` group)
-  - `DEPLOY_SSH_KEY`: private SSH key dedicated to GitHub Actions deploys
-  - `DEPLOY_KNOWN_HOSTS`: output of `ssh-keyscan -H <DEPLOY_HOST>` for host-key verification
-  - `DEPLOY_PORT`: optional SSH port (defaults to `22` if unset)
-  - `DEPLOY_PATH`: optional directory on the VM containing `docker-compose.prod.yml` and `.env` (defaults to `/opt/vigilia` if unset)
+`.github/workflows/ci-cd.yml` has no deploy job. Production CI stops after the Docker build and Trivy scan: Vigilia is not deployed to a cloud VM or a home server. To deploy, run the steps above by hand on a host you choose.
 
 ---
 
@@ -267,6 +252,5 @@ No cloud account or external VM exists yet, so the following steps are documente
 
 1. Provisioning the cloud VM, DNS A record, and firewall rules.
 2. Live Let's Encrypt ACME certificate issuance and renewal via Caddy over ports 80/443.
-3. End-to-end GitHub Actions `deploy` job pushing `vigilia-backend` and `vigilia-frontend` images to `ghcr.io` and deploying over SSH.
-4. Running `docker compose -f docker-compose.prod.yml up -d` end-to-end with Caddy TLS in front, `pg_dump` cron backup + off-VM sync, and creating the first admin user on the remote VM.
-5. Note on backend image dependencies: `Dockerfile` uses `uv sync --locked --no-dev --no-editable` (omitting `--extra ml` so `torch`, `torch_geometric`, and `wandb` are not shipped in the API image, because `vigilia.api.main` does not import `vigilia.ml`). If an ML inference endpoint importing `torch` is added later, add `--extra ml` back to `Dockerfile`.
+3. Running `docker compose -f docker-compose.prod.yml up -d` end-to-end with Caddy TLS in front, `pg_dump` cron backup + off-VM sync, and creating the first admin user on the remote VM.
+4. Note on backend image dependencies: `Dockerfile` uses `uv sync --locked --no-dev --no-editable` (omitting `--extra ml` so `torch`, `torch_geometric`, and `wandb` are not shipped in the API image, because `vigilia.api.main` does not import `vigilia.ml`). If an ML inference endpoint importing `torch` is added later, add `--extra ml` back to `Dockerfile`.

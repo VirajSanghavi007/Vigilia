@@ -18,6 +18,8 @@ fact about the environment.
 import httpx
 import pytest
 
+pytestmark = pytest.mark.external_llm
+
 OLLAMA_URL = "http://localhost:11434"
 MODEL = "qwen2.5-coder:7b"
 

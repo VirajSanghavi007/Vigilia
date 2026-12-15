@@ -15,6 +15,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import Any
 
+from psycopg2 import sql
 from psycopg2.extras import Json
 
 from vigilia.domain.audit import (
@@ -38,9 +39,9 @@ from .pool import WritePool
 AUDIT_LOCK_KEY = 0x5649474155444954
 VERIFY_BATCH = 5000
 
-_COLUMNS = (
-    "event_id, occurred_at, actor_user_id, actor_username, action, result, target, "
-    "ip, user_agent, session_id::text, details, prev_hash, row_hash"
+_EVENT_SELECT = sql.SQL(
+    "SELECT event_id, occurred_at, actor_user_id, actor_username, action, result, target, "
+    "ip, user_agent, session_id::text, details, prev_hash, row_hash FROM audit_events"
 )
 
 
@@ -105,12 +106,12 @@ class PostgresAuditLog:
         if cursor is not None:
             where.append("event_id < %s")
             args.append(decode_cursor(cursor))
-        sql = f"SELECT {_COLUMNS} FROM audit_events"  # noqa: S608 (fixed fragments; values are parameters)
+        query = _EVENT_SELECT
         if where:
-            sql += " WHERE " + " AND ".join(where)
-        sql += " ORDER BY event_id DESC LIMIT %s"
+            query += sql.SQL(" WHERE {}").format(sql.SQL(" AND ").join(map(sql.SQL, where)))
+        query += sql.SQL(" ORDER BY event_id DESC LIMIT %s")
         with self._tx() as cur:
-            cur.execute(sql, [*args, limit + 1])
+            cur.execute(query, [*args, limit + 1])
             rows = [_event(r) for r in cur.fetchall()]
         more = len(rows) > limit
         items = rows[:limit]
@@ -119,7 +120,7 @@ class PostgresAuditLog:
     def get_with_previous(self, event_id: int) -> tuple[AuditEvent, AuditEvent | None] | None:
         with self._tx() as cur:
             cur.execute(
-                f"SELECT {_COLUMNS} FROM audit_events WHERE event_id IN (%s, %s) ORDER BY event_id",  # noqa: S608
+                _EVENT_SELECT + sql.SQL(" WHERE event_id IN (%s, %s) ORDER BY event_id"),
                 (event_id - 1, event_id),
             )
             rows = {r[0]: _event(r) for r in cur.fetchall()}
@@ -131,7 +132,7 @@ class PostgresAuditLog:
         after = 0
         while True:
             cur.execute(
-                f"SELECT {_COLUMNS} FROM audit_events WHERE event_id > %s ORDER BY event_id LIMIT %s",  # noqa: S608
+                _EVENT_SELECT + sql.SQL(" WHERE event_id > %s ORDER BY event_id LIMIT %s"),
                 (after, VERIFY_BATCH),
             )
             rows = cur.fetchall()

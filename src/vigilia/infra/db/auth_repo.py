@@ -29,8 +29,6 @@ from vigilia.domain.auth.factors import AuthFlow, MfaAccount, MfaProof
 from .audit_repo import append_in
 from .pool import WritePool
 
-_SESSION_COLUMNS = "session_id::text, user_id, device, ip, started_at, last_active_at, revoked_at"
-
 
 def _session(row: tuple) -> SessionRecord:
     return SessionRecord(
@@ -41,10 +39,10 @@ def _session(row: tuple) -> SessionRecord:
 
 def _create_session(cur, user_id, token_hash, device, audit, *, verified=False, prior_hash=None):
     cur.execute(
-        f"""
+        """
         INSERT INTO sessions (user_id, token_hash, device, ip, started_at, last_active_at, mfa_verified)
         VALUES (%s, %s, %s, %s, %s, %s, %s)
-        RETURNING {_SESSION_COLUMNS}
+        RETURNING session_id::text, user_id, device, ip, started_at, last_active_at, revoked_at
         """,
         (user_id, token_hash, device, audit.ip, audit.occurred_at, audit.occurred_at, verified),
     )
@@ -129,8 +127,8 @@ class PostgresAuthStore:
     def list_sessions(self, user_id: int) -> list[SessionRecord]:
         with self._tx() as cur:
             cur.execute(
-                f"SELECT {_SESSION_COLUMNS} FROM sessions WHERE user_id = %s AND revoked_at IS NULL "  # noqa: S608
-                "ORDER BY last_active_at DESC",
+                "SELECT session_id::text, user_id, device, ip, started_at, last_active_at, revoked_at "
+                "FROM sessions WHERE user_id = %s AND revoked_at IS NULL ORDER BY last_active_at DESC",
                 (user_id,),
             )
             return [_session(r) for r in cur.fetchall()]

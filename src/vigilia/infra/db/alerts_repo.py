@@ -7,6 +7,7 @@ from itertools import groupby
 from typing import Any
 
 import psycopg2
+from psycopg2 import sql
 from psycopg2.extras import execute_values
 
 from vigilia.domain import alerts
@@ -64,21 +65,23 @@ def alert_number(alert_id: str) -> int | None:
     return parsed if 0 < parsed < 2**63 and number == f"{parsed:06d}" else None
 
 
-def filter_sql(filters: alerts.AlertFilter) -> tuple[str, list]:
+def filter_sql(filters: alerts.AlertFilter) -> tuple[sql.Composable, list]:
     clauses = []
     params = []
-    for column, values in (
-        ("status", filters.statuses), ("severity", filters.severities), ("typology", filters.typologies),
+    for clause, values in (
+        ("a.status = ANY(%s)", filters.statuses),
+        ("a.severity = ANY(%s)", filters.severities),
+        ("a.typology = ANY(%s)", filters.typologies),
     ):
         if values:
-            clauses.append(f"a.{column} = ANY(%s)")
+            clauses.append(sql.SQL(clause))
             params.append(list(values))
     if filters.customer_id is not None:
-        clauses.append("a.customer_id = %s")
+        clauses.append(sql.SQL("a.customer_id = %s"))
         params.append(filters.customer_id)
     if filters.unassigned_only:
-        clauses.append("a.assignee IS NULL")
-    return (" WHERE " + " AND ".join(clauses) if clauses else ""), params
+        clauses.append(sql.SQL("a.assignee IS NULL"))
+    return (sql.SQL(" WHERE {}").format(sql.SQL(" AND ").join(clauses)) if clauses else sql.SQL("")), params
 
 
 class PostgresAlertRepository:
@@ -90,10 +93,14 @@ class PostgresAlertRepository:
         with self._pool.transaction(alerts.AlertsUnavailable) as cur:
             cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
             cur.execute("LOCK TABLE customers IN ACCESS SHARE MODE")
-            cur.execute("SELECT count(*) FROM alerts a" + where, params)
+            cur.execute(sql.SQL("SELECT count(*) FROM alerts a{}").format(where), params)
             total = cur.fetchone()[0]
-            cur.execute(_ALERT_SELECT + where + " ORDER BY a.score DESC, a.detected_at DESC, a.id DESC"
-                        " LIMIT %s OFFSET %s", [*params, limit, offset])
+            cur.execute(
+                sql.SQL("{}{} ORDER BY a.score DESC, a.detected_at DESC, a.id DESC LIMIT %s OFFSET %s").format(
+                    sql.SQL(_ALERT_SELECT), where
+                ),
+                [*params, limit, offset],
+            )
             return [alert_row(row) for row in cur.fetchall()], total
 
     def summary(self) -> alerts.AlertSummary:

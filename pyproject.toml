@@ -52,6 +52,10 @@ explicit = true
 [tool.uv.sources]
 torch = { index = "pytorch-cpu" }
 
+[tool.pytest.ini_options]
+pythonpath = [".", "src"]
+markers = ["external_llm: needs a running Ollama server or an Anthropic API key"]
+
 [tool.ruff]
 line-length = 110
 src = ["src"]

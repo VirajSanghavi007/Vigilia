@@ -118,6 +118,7 @@ def claude():
     return AnthropicCypherGenerator()
 
 
+@pytest.mark.external_llm
 def test_claude_writes_a_guarded_query_that_runs(seeded, claude):
     prefix, reader = seeded
     generated, cypher, result = ask_graph(

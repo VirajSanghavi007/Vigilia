@@ -92,12 +92,7 @@ def test_dockerfiles_and_nginx_prod_configuration():
     assert "try_files $uri $uri/ /index.html;" in nginx_conf
 
 
-def test_ci_workflow_parses_and_deploy_disabled_by_default():
+def test_ci_workflow_parses_and_has_no_deploy_job():
     workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "ci-cd.yml").read_text(encoding="utf-8"))
-    deploy = workflow["jobs"]["deploy"]
-    assert deploy["environment"]["name"] == "production"
-    steps = deploy["steps"]
-    real_steps = [s for s in steps if s.get("name") != "Deployment disabled notice"]
-    assert real_steps
-    for step in real_steps:
-        assert step.get("if") == "vars.DEPLOY_ENABLED == 'true'", f"Step {step.get('name')} not gated"
+    assert "docker-build" in workflow["jobs"]
+    assert "deploy" not in workflow["jobs"]

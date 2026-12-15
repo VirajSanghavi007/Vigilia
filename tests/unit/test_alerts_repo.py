@@ -1,7 +1,8 @@
 from datetime import UTC, datetime
-from unittest.mock import MagicMock, Mock, call
+from unittest.mock import MagicMock, Mock
 
 import pytest
+from psycopg2.sql import Composable
 
 from vigilia.domain.alerts import AlertFilter, AlertPatch, Severity, Status, Typology
 from vigilia.domain.audit import NewAuditEvent
@@ -37,9 +38,13 @@ def test_list_queries_and_converts_rows(repository):
     [alert], total = repo.list_alerts(filters, 1, 3)
     where = " WHERE a.status = ANY(%s) AND a.severity = ANY(%s) AND a.typology = ANY(%s) AND a.customer_id = %s"
     params = [["new"], ["critical"], ["Large cash"], 2]
-    assert cur.execute.call_args_list[-2] == call("SELECT count(*) FROM alerts a" + where, params)
+    count_query, count_params = cur.execute.call_args_list[-2].args
+    assert count_query.as_string(None) == "SELECT count(*) FROM alerts a" + where
+    assert count_params == params
     query, actual_params = cur.execute.call_args.args
-    assert query.endswith(where + " ORDER BY a.score DESC, a.detected_at DESC, a.id DESC LIMIT %s OFFSET %s")
+    assert query.as_string(None).endswith(
+        where + " ORDER BY a.score DESC, a.detected_at DESC, a.id DESC LIMIT %s OFFSET %s"
+    )
     assert actual_params == [*params, 1, 3]
     assert total == 7
     assert alert.id == "ALT-000123"
@@ -96,7 +101,11 @@ def test_patch_note_only_audits_without_updating_alert(repository, monkeypatch):
     monkeypatch.setattr(alerts_repo, "append_in", append)
     audit = NewAuditEvent(NOW, "alert.update", "success")
     assert repo.patch("ALT-000123", AlertPatch(note="check cash"), audit).status == Status.NEW
-    assert all("UPDATE alerts" not in args[0] for args, _ in cur.execute.call_args_list)
+    queries = [args[0] for args, _ in cur.execute.call_args_list]
+    assert all(
+        "UPDATE alerts" not in (query.as_string(None) if isinstance(query, Composable) else query)
+        for query in queries
+    )
     assert append.call_args.args[1].details == {"note": "check cash"}
     append.reset_mock()
     assert repo.patch("ALT-000123", AlertPatch(), audit).status == Status.NEW

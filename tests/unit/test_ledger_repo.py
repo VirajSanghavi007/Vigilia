@@ -8,6 +8,7 @@ import psycopg2
 import psycopg2.extensions
 import psycopg2.pool
 import pytest
+from psycopg2.sql import Composable
 
 from vigilia.domain.ledger import (
     CustomerFilter,
@@ -135,7 +136,8 @@ class FakeCursor:
         return False
 
     def execute(self, sql, params=None):
-        self.conn.executed.append((sql, params))
+        query = sql.as_string(None) if isinstance(sql, Composable) else sql
+        self.conn.executed.append((query, params))
         if self.conn.error:
             raise self.conn.error
         self._rows = self.conn.results.pop(0) if self.conn.results else []
