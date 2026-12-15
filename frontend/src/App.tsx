@@ -3,6 +3,7 @@ import { Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { AlertQueuePage } from "./components/AlertQueuePage";
 import { Header } from "./components/Header";
 import { Kpis } from "./components/Kpis";
+import { AlertSeverity, AlertTypologies } from "./components/Charts";
 import { AuditPage } from "./components/AuditPage";
 import { CasesPage } from "./components/CasesPage";
 import { CustomersPage } from "./components/CustomersPage";
@@ -22,7 +23,7 @@ import {
 import { NotificationsPage, RiskMapPage, RiskTrendPage, TypologiesPage } from "./components/InsightPages";
 import { LedgerMetaProvider } from "./components/LedgerMeta";
 import {
-  HourlyVolume, Hotspots, LedgerRiskTrend, LoadGate, NotAvailableCard, PendingCard, RecentActivity, useDashboard, useLedgerScopeOptions, useRiskTrend,
+  DashboardAlertPanel, HourlyVolume, Hotspots, LedgerRiskTrend, LoadGate, NotAvailableCard, PendingCard, RecentActivity, TopAlerts, useDashboard, useLedgerScopeOptions, useRiskTrend,
 } from "./components/LedgerPanels";
 import { ScopeProvider } from "./components/ScopeContext";
 import { SessionGate } from "./components/SignInPage";
@@ -30,7 +31,7 @@ import { Sidebar } from "./components/Sidebar";
 import { getDashboard } from "./data/mock";
 import { getAlertQueue, getCases } from "./data/queue";
 import { scopeOptionsFrom } from "./lib/records";
-import { kpiCards, periodLabel } from "./lib/analyticsApi";
+import { alertKpiCards, kpiCards, periodLabel } from "./lib/analyticsApi";
 import { scopeOfAlert, scopeOfCase, scopeOfQueueAlert } from "./lib/scope";
 import { roleLabel } from "./lib/authApi";
 import { signOut, useSession } from "./lib/session";
@@ -69,31 +70,38 @@ const scopeOptions: ScopeOptions = scopeOptionsFrom([
   ...getDashboard().alerts.map(scopeOfAlert),
 ]);
 
-// The overview is computed from the raw ledger for the workspace scope.
-// Alert-backed panels say they are waiting on the detector instead of
-// showing numbers: there are no alerts until ROADMAP step 6 exists.
 function Overview() {
   const dash = useDashboard();
   const trend = useRiskTrend();
   const options = useLedgerScopeOptions();
-  const unavailable = dash.status === "ok" ? dash.data.unavailable : [];
   return (
     <>
       <Header pill={dash.status === "ok" ? periodLabel(dash.data.scope.period) : "Live ledger"} pillTone="teal" scopeOptions={options} />
       <LoadGate load={dash} what="the ledger overview">
-        {(d) => <Kpis kpis={kpiCards(d)} />}
+        {(d) => <>
+          <Kpis kpis={kpiCards(d)} />
+          <Kpis kpis={alertKpiCards(d)} label="Alert metrics" showDelta={false} unavailable={d.unavailable}>
+            {d.unavailable.includes("false_positive_rate") && <NotAvailableCard title="False-positive rate" notice="Not available yet: needs alert dispositions." />}
+          </Kpis>
+        </>}
       </LoadGate>
       <section className="grid-3">
         <LedgerRiskTrend load={trend} />
         {dash.status === "ok" ? <HourlyVolume d={dash.data} /> : <PendingCard title="Transaction monitoring" load={dash} what="volume by hour" />}
-        <NotAvailableCard title="Alert severity" sub="Alerts by severity" />
+        <DashboardAlertPanel load={dash} panel="alert_severity" title="Alert severity">
+          {(d) => <AlertSeverity counts={d.alert_severity} />}
+        </DashboardAlertPanel>
       </section>
       <section className="grid-3 even">
-        <NotAvailableCard title="Alert typology breakdown" sub="Alerts by money-laundering pattern" />
+        <DashboardAlertPanel load={dash} panel="typology_breakdown" title="Alert typology breakdown">
+          {(d) => <AlertTypologies counts={d.typology_breakdown} />}
+        </DashboardAlertPanel>
         {dash.status === "ok" ? <Hotspots d={dash.data} /> : <PendingCard title="Geographic risk" load={dash} what="jurisdictions" />}
         <RecentActivity />
       </section>
-      <NotAvailableCard title="Top alerts" sub="Highest-risk alerts in the current filters" panels={unavailable} />
+      <DashboardAlertPanel load={dash} panel="top_alerts" title="Top alerts">
+        {(d) => <TopAlerts alerts={d.top_alerts} />}
+      </DashboardAlertPanel>
     </>
   );
 }

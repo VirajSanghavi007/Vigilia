@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from vigilia.domain.analytics import (
     AnalyticsScope,
@@ -83,6 +83,17 @@ class JurisdictionOut(BaseModel):
         )  # fmt: skip
 
 
+class TopAlertOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    customer_name: str
+    typology: str
+    severity: str
+    score: int
+    amount_cents: int
+
+
 class DashboardOut(BaseModel):
     as_of: date | None
     scope: ScopeOut
@@ -91,6 +102,13 @@ class DashboardOut(BaseModel):
     previous_kpis: KpisOut
     volume_by_hour: list[HourOut]
     jurisdictions: list[JurisdictionOut]
+    flagged_transactions: int
+    high_risk_alerts: int
+    open_cases: int
+    sla_breaches: int
+    alert_severity: dict[str, int]
+    typology_breakdown: dict[str, int]
+    top_alerts: list[TopAlertOut]
     unavailable: list[str]
 
     @classmethod
@@ -100,6 +118,13 @@ class DashboardOut(BaseModel):
             kpis=KpisOut.of(d.kpis), previous_kpis=KpisOut.of(d.previous_kpis),
             volume_by_hour=[HourOut.of(b) for b in d.volume_by_hour],
             jurisdictions=[JurisdictionOut.of(j) for j in d.jurisdictions],
+            flagged_transactions=d.alerts.flagged_transactions,
+            high_risk_alerts=d.alerts.high_risk_alerts,
+            open_cases=d.alerts.open_cases,
+            sla_breaches=d.alerts.sla_breaches,
+            alert_severity=d.alerts.alert_severity,
+            typology_breakdown=d.alerts.typology_breakdown,
+            top_alerts=[TopAlertOut.model_validate(a) for a in d.alerts.top_alerts],
             unavailable=list(d.unavailable),
         )  # fmt: skip
 

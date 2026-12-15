@@ -9,12 +9,14 @@ from decimal import Decimal
 
 from vigilia.domain.analytics import (
     MAX_SEARCH_HITS,
+    AlertPanels,
     AnalyticsScope,
     HourBucket,
     JurisdictionRow,
     Kpis,
     Period,
     SearchHit,
+    TopAlert,
     TrendPoint,
 )
 from vigilia.infra.db.analytics_repo import (
@@ -98,6 +100,27 @@ def repo(*results):
 
 
 class TestRepo:
+    def test_alert_panels_bind_filters_and_map_ranked_rows(self):
+        analytics, cursor = repo([
+            (6, 3, 2, 1, {"critical": 3}, {"Fan-in": 3}, [(1234567, "Individual 1", "Fan-in", "critical", 95, 1000)]),
+        ])
+        assert analytics.alert_panels(AnalyticsScope(P, "individual", "US")) == AlertPanels(
+            6, 3, 2, 1, {"critical": 3}, {"Fan-in": 3},
+            [TopAlert("ALT-1234567", "Individual 1", "Fan-in", "critical", 95, 1000)],
+        )
+        sql, params = cursor.executed[0]
+        assert "a.detected_at >= %s AND a.detected_at < %s" in sql
+        assert "c.customer_type = %s" in sql and "acc.country = %s" in sql
+        assert "due_at < now()" in sql
+        assert params == (utc_midnight(P.start), utc_midnight(P.end), "individual", "US")
+
+    def test_alert_panels_without_filters_or_matches(self):
+        analytics, cursor = repo([(0, 0, 0, 0, {}, {}, [])])
+        assert analytics.alert_panels(AnalyticsScope(P)) == AlertPanels(0, 0, 0, 0, {}, {}, [])
+        sql, params = cursor.executed[0]
+        assert "c.customer_type = %s" not in sql and "acc.country = %s" not in sql
+        assert params == (utc_midnight(P.start), utc_midnight(P.end))
+
     def test_last_day(self):
         a, cur = repo([(date(2026, 1, 1),)])
         assert a.last_day() == date(2026, 1, 1)

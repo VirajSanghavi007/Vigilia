@@ -3,6 +3,7 @@
 // real API does, so page tests check the query the page sends, not just what
 // it renders.
 import { vi } from "vitest";
+import type { DashboardOut, TopAlert } from "../src/lib/analyticsApi";
 import type { AuditEvent } from "../src/lib/auditApi";
 import type { ActiveSession, Me } from "../src/lib/authApi";
 import type { LedgerCustomer, LedgerTransaction } from "../src/lib/ledgerApi";
@@ -189,7 +190,7 @@ function analyticsRoute(path: string, p: URLSearchParams, st: State): Reply | nu
     ];
     return { body: { items } };
   }
-  if (!["/v1/dashboard", "/v1/analytics/risk-by-jurisdiction", "/v1/analytics/risk-trend"].includes(path)) return null;
+  if (!["/v1/dashboard", "/v1/analytics/dashboard", "/v1/analytics/risk-by-jurisdiction", "/v1/analytics/risk-trend"].includes(path)) return null;
   if (!last) return { status: 404, body: { detail: "The ledger is empty: load data first." } };
   const period = periodOf(p.get("range") ?? "today", last);
   if (!period) return { status: 400, body: { detail: "Unknown range." } };
@@ -228,6 +229,35 @@ function analyticsRoute(path: string, p: URLSearchParams, st: State): Reply | nu
   }
   const n = Math.round((Date.parse(period.end) - Date.parse(period.start)) / DAY);
   const previous = { start: addDays(period.start, -n), end: period.start };
+  const alerts = [
+    { day: 12, severity: "low", score: 38, typology: "Fan-in", status: "new", overdue: false },
+    { day: 26, severity: "critical", score: 99, typology: "Structuring", status: "closed", overdue: true },
+    { day: 28, severity: "high", score: 83, typology: "Fan-in", status: "escalated", overdue: true },
+    { day: 30, severity: "critical", score: 97, typology: "Structuring", status: "in_review", overdue: false },
+  ] as const;
+  const alertSeverity: DashboardOut["alert_severity"] = {};
+  const typologyBreakdown: DashboardOut["typology_breakdown"] = {};
+  const topAlerts: TopAlert[] = [];
+  const flagged = new Set<string>();
+  let highRisk = 0;
+  let openCases = 0;
+  let breaches = 0;
+  for (const a of alerts) {
+    const tx = rows.find((x) => x.tx_id === String(1000 + a.day));
+    if (!tx) continue;
+    flagged.add(tx.tx_id);
+    if (a.day >= 28) flagged.add("1027");
+    alertSeverity[a.severity] = (alertSeverity[a.severity] ?? 0) + 1;
+    typologyBreakdown[a.typology] = (typologyBreakdown[a.typology] ?? 0) + 1;
+    if (a.status === "closed") continue;
+    if (a.severity === "high" || a.severity === "critical") highRisk++;
+    if (a.status === "escalated") openCases++;
+    if (a.overdue) breaches++;
+    topAlerts.push({
+      id: `ALT-${String(a.day).padStart(6, "0")}`, customer_name: `${tx.customer_type === "individual" ? "Individual" : "Corporate"} ${tx.customer_id}`,
+      severity: a.severity, typology: a.typology, score: a.score, amount_cents: tx.amount_cents,
+    });
+  }
   return { body: {
     as_of: last, scope, previous, kpis: kpis(rows), previous_kpis: kpis(inScope(previous)),
     volume_by_hour: Array.from({ length: 24 }, (_, hour) => {
@@ -235,8 +265,11 @@ function analyticsRoute(path: string, p: URLSearchParams, st: State): Reply | nu
       return { hour, tx_count: xs.length, volume_cents: kpis(xs).volume_cents };
     }),
     jurisdictions,
-    unavailable: ["flagged_transactions", "high_risk_alerts", "open_cases", "false_positive_rate", "sla_breaches", "alert_severity", "typology_breakdown", "top_alerts"],
-  } };
+    flagged_transactions: flagged.size, high_risk_alerts: highRisk, open_cases: openCases, sla_breaches: breaches,
+    alert_severity: alertSeverity, typology_breakdown: typologyBreakdown,
+    top_alerts: topAlerts.sort((a, b) => b.score - a.score).slice(0, 5),
+    unavailable: ["false_positive_rate"],
+  } satisfies DashboardOut };
 }
 
 function route(method: string, url: URL, st: State, body: unknown): Reply {

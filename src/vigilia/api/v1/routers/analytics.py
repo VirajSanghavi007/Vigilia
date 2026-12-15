@@ -79,6 +79,7 @@ def scoped_request(
 
 
 @router.get("/dashboard")
+@router.get("/analytics/dashboard")
 def dashboard(
     req: ScopedRequest = Depends(scoped_request),  # noqa: B008
     src: LedgerAnalytics = Depends(get_ledger_analytics),  # noqa: B008

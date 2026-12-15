@@ -1,10 +1,11 @@
-import { ChevronRight, TrendingUp } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import {
   Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 import type { Dashboard } from "../data/types";
-import { formatDelta } from "../lib/format";
+import type { DashboardOut } from "../lib/analyticsApi";
+import { formatDelta, percentOf } from "../lib/format";
 import { paths } from "../routes";
 
 const axis = { fontSize: 10, fill: "var(--muted)" };
@@ -75,26 +76,49 @@ export function TransactionMonitoring({ data, total, delta }: { data: Dashboard[
   );
 }
 
-export function AlertSeverity({ data, note }: { data: Dashboard["severity"]; note: string }) {
-  const total = data.reduce((s, d) => s + d.count, 0);
-  const max = Math.max(...data.map((d) => d.count));
+export function AlertSeverity({ counts }: { counts: DashboardOut["alert_severity"] }) {
+  const levels = [["critical", "Critical"], ["high", "High"], ["medium", "Medium"], ["low", "Low"]] as const;
+  const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
+  const max = Math.max(1, ...Object.values(counts));
   return (
-    <div className="card chart-card">
+    <section className="card chart-card" aria-label="Alert severity">
       <div className="card-head">
         <div>
           <h2>Alert severity</h2>
-          <p className="card-sub">{total.toLocaleString("en-US")} active alerts</p>
+          <p className="card-sub">{total.toLocaleString("en-US")} {total === 1 ? "alert" : "alerts"} in scope</p>
         </div>
       </div>
       <ul className="severity">
-        {data.map((d) => (
-          <li key={d.level}>
-            <div className="sev-row"><span>{d.level}</span><strong>{d.count.toLocaleString("en-US")}</strong></div>
-            <div className="track"><span style={{ width: `${(d.count / max) * 100}%`, background: d.color }} /></div>
+        {levels.map(([key, label]) => {
+          const count = counts[key] ?? 0;
+          return <li key={key}>
+            <div className="sev-row"><span>{label}</span><strong>{count.toLocaleString("en-US")}</strong></div>
+            <div className="track"><span style={{ width: `${(count / max) * 100}%`, background: `var(--${key})` }} /></div>
+          </li>;
+        })}
+      </ul>
+    </section>
+  );
+}
+
+export function AlertTypologies({ counts }: { counts: DashboardOut["typology_breakdown"] }) {
+  const rows = Object.entries(counts).sort(([a, n], [b, m]) => m - n || a.localeCompare(b));
+  const total = rows.reduce((sum, [, count]) => sum + count, 0);
+  const max = rows[0]?.[1] || 1;
+  return (
+    <section className="card chart-card" aria-label="Alert typology breakdown">
+      <div className="card-head"><div><h2>Alert typology breakdown</h2><p className="card-sub">Alerts by money-laundering pattern</p></div></div>
+      {rows.length === 0 && <p className="empty">No alerts in the selected scope</p>}
+      <ul className="typologies">
+        {rows.map(([name, count]) => (
+          <li key={name}>
+            <div className="typ-row">
+              <span>{name}</span><span className="typ-nums"><strong>{count.toLocaleString("en-US")}</strong><span>{percentOf(count, total)}</span></span>
+            </div>
+            <div className="track thin"><span style={{ width: `${(count / max) * 100}%`, background: "var(--accent)" }} /></div>
           </li>
         ))}
       </ul>
-      <p className="foot-note"><TrendingUp size={12} />{note}</p>
-    </div>
+    </section>
   );
 }

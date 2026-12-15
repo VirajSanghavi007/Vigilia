@@ -1,7 +1,12 @@
+import { render, screen, within } from "@testing-library/react";
+import { createElement } from "react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { deltaTone } from "../../src/components/Kpis";
+import { AlertSeverity, AlertTypologies } from "../../src/components/Charts";
+import { Kpis, deltaTone } from "../../src/components/Kpis";
+import { DashboardAlertPanel, TopAlerts } from "../../src/components/LedgerPanels";
 import {
-  PANEL_NAMES, fetchDashboard, formatDay, hourBars, kpiCards, pctChange, periodDays, periodLabel, refreshedAgo,
+  PANEL_NAMES, alertKpiCards, fetchDashboard, formatDay, hourBars, kpiCards, pctChange, periodDays, periodLabel, refreshedAgo,
   scopeParams, searchLedger, trendSeries, type DashboardOut,
 } from "../../src/lib/analyticsApi";
 
@@ -19,6 +24,8 @@ function dash(over: Partial<DashboardOut> = {}): DashboardOut {
     previous_kpis: { tx_count: 1000, volume_cents: 0, cross_border_count: 40, active_customers: 40 },
     volume_by_hour: [],
     jurisdictions: [],
+    flagged_transactions: 1_234, high_risk_alerts: 8, open_cases: 3, sla_breaches: 0,
+    alert_severity: {}, typology_breakdown: {}, top_alerts: [],
     unavailable: [],
     ...over,
   };
@@ -79,6 +86,12 @@ describe("pure helpers", () => {
 });
 
 describe("kpiCards", () => {
+  it("formats scoped alert counts, including zero", () => {
+    expect(alertKpiCards(dash()).map(({ id, label, value }) => [id, label, value])).toEqual([
+      ["flagged_transactions", "Flagged transactions", "1,234"], ["high_risk_alerts", "High-risk alerts", "8"],
+      ["open_cases", "Open cases", "3"], ["sla_breaches", "SLA breaches", "0"],
+    ]);
+  });
   it("builds four neutral cards with deltas against the previous period", () => {
     const cards = kpiCards(dash());
     expect(cards.map((c) => [c.id, c.label, c.value])).toEqual([
@@ -103,6 +116,52 @@ describe("deltaTone", () => {
     expect(deltaTone({ delta: 5, higherIsBetter: false })).toBe("bad");
     expect(deltaTone({ delta: null, higherIsBetter: true })).toBe("neutral");
     expect(deltaTone({ delta: 5, higherIsBetter: null })).toBe("neutral");
+  });
+});
+
+describe("alert panels", () => {
+  it("keeps unavailable KPIs and charts on the notice path", () => {
+    const d = dash({ unavailable: ["high_risk_alerts", "alert_severity"] });
+    const renderSeverity = vi.fn(() => createElement(AlertSeverity, { counts: d.alert_severity }));
+    render(createElement(Kpis, { kpis: alertKpiCards(d), showDelta: false, unavailable: d.unavailable }));
+    render(createElement(DashboardAlertPanel, {
+      load: { status: "ok", data: d }, panel: "alert_severity", title: "Alert severity", children: renderSeverity,
+    }));
+    expect(screen.getByRole("region", { name: "High-risk alerts" })).toHaveTextContent("Not available yet");
+    expect(screen.getByRole("region", { name: "Alert severity" })).toHaveTextContent("Not available yet");
+    expect(renderSeverity).not.toHaveBeenCalled();
+    expect(screen.queryByText("no prior data")).not.toBeInTheDocument();
+  });
+
+  it("shows loading before rendering the panel", () => {
+    const content = vi.fn(() => null);
+    render(createElement(DashboardAlertPanel, {
+      load: { status: "loading" }, panel: "top_alerts", title: "Top alerts", children: content,
+    }));
+    expect(screen.getByRole("region", { name: "Top alerts" })).toHaveTextContent("Loading top alerts");
+    expect(content).not.toHaveBeenCalled();
+  });
+
+  it("shows severity zeroes and ranks typologies by count", () => {
+    render(createElement(AlertSeverity, { counts: { high: 4 } }));
+    render(createElement(AlertTypologies, { counts: { Structuring: 2, "Fan-in": 3, "Fan-out": 3 } }));
+    const severity = screen.getByRole("region", { name: "Alert severity" });
+    expect(within(severity).getByText("Critical").closest("li")).toHaveTextContent("Critical0");
+    expect(within(severity).getByText("High").closest("li")).toHaveTextContent("High4");
+    const typology = screen.getByRole("region", { name: "Alert typology breakdown" });
+    expect(within(typology).getAllByRole("listitem").map((row) => row.firstElementChild?.firstElementChild?.textContent))
+      .toEqual(["Fan-in", "Fan-out", "Structuring"]);
+  });
+
+  it("renders ranked alert values and their detail link", () => {
+    render(createElement(MemoryRouter, null, createElement(TopAlerts, { alerts: [{
+      id: "ALT-000009", customer_name: "Individual 42", severity: "low", typology: "Fan-in", score: 49, amount_cents: 123,
+    }] })));
+    const row = screen.getByRole("row", { name: /ALT-000009/ });
+    expect(within(row).getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
+      "ALT-000009", "Individual 42", "Fan-in", "Low", "49", "$1.23",
+    ]);
+    expect(within(row).getByRole("link")).toHaveAttribute("href", "/alerts/ALT-000009");
   });
 });
 

@@ -20,12 +20,14 @@ from typing import Any
 from vigilia.domain.analytics import (
     MAX_SEARCH_HITS,
     UNIT_LABELS,
+    AlertPanels,
     AnalyticsScope,
     HourBucket,
     JurisdictionRow,
     Kpis,
     ScopeOptions,
     SearchHit,
+    TopAlert,
     TrendPoint,
     fill_days,
 )
@@ -60,6 +62,25 @@ SELECT (t.ts AT TIME ZONE 'UTC')::date AS day,
        coalesce(sum(t.amount_cents) FILTER (WHERE c.risk_tier = 'high'), 0),
        coalesce(sum(t.amount_cents) FILTER (WHERE c.risk_tier = 'medium'), 0),
        coalesce(sum(t.amount_cents) FILTER (WHERE c.risk_tier = 'low'), 0)
+"""
+_ALERT_PANELS = """
+SELECT
+    (SELECT count(DISTINCT evidence.tx_id)
+     FROM alert_transactions evidence JOIN scoped a ON a.id = evidence.alert_id),
+    count(*) FILTER (WHERE status <> 'closed' AND severity IN ('critical', 'high')),
+    count(*) FILTER (WHERE status = 'escalated'),
+    count(*) FILTER (WHERE status <> 'closed' AND due_at < now()),
+    coalesce((SELECT json_object_agg(severity, n) FROM (
+        SELECT severity, count(*) AS n FROM scoped GROUP BY severity
+    ) counts), '{}'),
+    coalesce((SELECT json_object_agg(typology, n) FROM (
+        SELECT typology, count(*) AS n FROM scoped GROUP BY typology
+    ) counts), '{}'),
+    coalesce((SELECT json_agg(json_build_array(id, customer_name, typology, severity, score, amount_cents)
+                              ORDER BY score DESC, detected_at DESC, id DESC)
+              FROM (SELECT * FROM scoped WHERE status <> 'closed'
+                    ORDER BY score DESC, detected_at DESC, id DESC LIMIT 5) ranked), '[]')
+FROM scoped
 """
 
 
@@ -117,6 +138,33 @@ class PostgresLedgerAnalytics:
     def jurisdictions(self, scope: AnalyticsScope) -> list[JurisdictionRow]:
         rows = self._all(*scoped_sql(_JURISDICTIONS, scope, "GROUP BY 1 ORDER BY 3 DESC, 1"))
         return [JurisdictionRow(str(c).strip(), int(n), int(v), int(k), int(h)) for c, n, v, k, h in rows]
+
+    def alert_panels(self, scope: AnalyticsScope) -> AlertPanels:
+        clauses = ["a.detected_at >= %s", "a.detected_at < %s"]
+        params: list[Any] = [utc_midnight(scope.period.start), utc_midnight(scope.period.end)]
+        if scope.customer_type is not None:
+            clauses.append("c.customer_type = %s")
+            params.append(scope.customer_type)
+        if scope.country is not None:
+            clauses.append("""EXISTS (
+                SELECT 1 FROM accounts acc
+                WHERE acc.customer_id = a.customer_id AND acc.country = %s
+            )""")
+            params.append(scope.country)
+        where = " AND ".join(clauses)
+        sql = """
+        WITH scoped AS (
+            SELECT a.id, a.typology, a.severity, a.score, a.amount_cents, a.status, a.detected_at, a.due_at,
+                   (CASE WHEN c.customer_type = 'individual' THEN 'Individual'
+                         WHEN c.customer_id IS NULL THEN 'Customer' ELSE 'Corporate' END)
+                       || ' ' || a.customer_id AS customer_name
+            FROM alerts a LEFT JOIN customers c ON c.customer_id = a.customer_id
+            WHERE """ + where + ") " + _ALERT_PANELS
+        flagged, high_risk, cases, breaches, severity, typologies, ranked = self._all(sql, params)[0]
+        return AlertPanels(
+            flagged, high_risk, cases, breaches, severity, typologies,
+            [TopAlert(f"ALT-{alert_id:06d}", *values) for alert_id, *values in ranked],
+        )
 
     def risk_trend(self, scope: AnalyticsScope) -> list[TrendPoint]:
         rows = self._all(*scoped_sql(_TREND, scope, "GROUP BY 1 ORDER BY 1"))
