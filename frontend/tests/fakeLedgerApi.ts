@@ -243,6 +243,7 @@ function route(method: string, url: URL, st: State, body: unknown): Reply {
   const p = url.searchParams;
   const { txs, customers } = st;
   const path = url.pathname;
+  if (path === "/v1/alerts" || path.startsWith("/v1/alerts/")) return { status: 503, body: { detail: "Alerts are not part of the ledger fake" } };
   const analytics = analyticsRoute(path, p, st);
   if (analytics) return analytics;
   if (path.startsWith("/v1/me/sessions/") && method === "DELETE") {
