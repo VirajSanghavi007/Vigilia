@@ -80,8 +80,8 @@ def ev(i=0, **kw) -> NewAuditEvent:
 class TestMigration:
     def test_seeded_roles_and_permissions(self, stores):
         store, _ = stores
-        assert store.known_roles() == {"analyst", "auditor"}
-        assert [p.permission for p in store.all_permissions()] == ["audit:read", "ledger:read"]
+        assert store.known_roles() == {"admin", "analyst", "auditor"}
+        assert [p.permission for p in store.all_permissions()] == ["alerts:read", "alerts:write", "audit:read", "graph:read", "ingest:write", "ledger:read"]
 
     def test_downgrade_and_upgrade_round_trip(self, db_url, stores):
         downgrade_to("0002", db_url)
@@ -90,7 +90,7 @@ class TestMigration:
             assert cur.fetchone()[:2] == (None, None)
         conn.close()
         upgrade_to_head(db_url)
-        assert stores[0].known_roles() == {"analyst", "auditor"}
+        assert stores[0].known_roles() == {"admin", "analyst", "auditor"}
 
 
 class TestAuthStore:
@@ -119,7 +119,7 @@ class TestAuthStore:
                                    NewAuditEvent(occurred_at=T0, action=LOGIN, result="success", actor_user_id=uid))  # fmt: skip
         principal, srec, disabled = store.principal_for_token(hash_token(token))
         assert (principal.username, principal.session_id, disabled) == ("alice", rec.session_id, False)
-        assert principal.permissions == frozenset({"audit:read", "ledger:read"})
+        assert principal.permissions == frozenset({"alerts:read", "alerts:write", "audit:read", "graph:read", "ledger:read"})
         assert principal.last_login_at == T0
         assert (srec.device, srec.ip, srec.started_at) == ("Chrome on Windows", "10.0.0.1", T0)
         assert store.principal_for_token(hash_token("other")) is None
@@ -232,7 +232,7 @@ class TestApi:
         assert client.post("/v1/auth/login", json={"username": "olga", "password": "nope"}).status_code == 401
         r = client.post("/v1/auth/login", json={"username": "olga", "password": PASSWORD})
         assert r.status_code == 200 and "httponly" in r.headers["set-cookie"].lower()
-        assert client.get("/v1/me").json()["permissions"] == ["audit:read", "ledger:read"]
+        assert client.get("/v1/me").json()["permissions"] == ["alerts:read", "alerts:write", "audit:read", "graph:read", "ledger:read"]
         sid = r.json()["session_id"]
         assert [s["session_id"] for s in client.get("/v1/me/sessions").json()] == [sid]
 
