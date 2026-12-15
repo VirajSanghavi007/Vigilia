@@ -1,0 +1,75 @@
+src/vigilia/__init__.py	Empty package initialization file for the vigilia Python package.
+src/vigilia/api/middleware.py	Adds HTTP security headers such as CSP and HSTS to API responses.
+src/vigilia/api/v1/__init__.py	Empty package initialization file for the v1 API module.
+src/vigilia/api/v1/routers/__init__.py	Empty package initialization file for v1 API routers.
+src/vigilia/api/v1/routers/alerts.py	Defines FastAPI router endpoints for listing and managing alerts.
+src/vigilia/api/v1/schemas/__init__.py	Empty package initialization file for v1 API schemas.
+src/vigilia/api/v1/schemas/alerts.py	Defines Pydantic response and request schemas for alert API endpoints.
+src/vigilia/domain/alerts/__init__.py	Defines core alert domain enums, SLA durations, and severity mapping helpers.
+src/vigilia/domain/alerts/rules.py	Defines AML detection rule constants, thresholds, and finding builder helpers.
+src/vigilia/domain/whitelist/__init__.py	Empty package initialization file for the whitelist domain module.
+src/vigilia/infra/db/alerts_repo.py	Implements PostgreSQL queries and repository logic for alerts and ledger scanning.
+src/vigilia/infra/db/migrations/versions/0004_alerts.py	Alembic migration creating the alerts and alert_transactions tables and trigger function.
+src/vigilia/infra/db/migrations/versions/0005_graph_ingest_permissions.py	Alembic migration adding graph read, ingest write permissions, and admin role.
+src/vigilia/infra/login_attempts.py	Tracks and expires failed login attempts in memory with thread safety.
+src/vigilia/infra/storage/__init__.py	Empty package initialization file for the storage infrastructure module.
+src/vigilia/ml/graph/__init__.py	Empty package initialization file for the ML graph module.
+src/vigilia/ml/inference/__init__.py	Empty package initialization file for the ML inference module.
+src/vigilia/ml/models/__init__.py	Empty package initialization file for the ML models module.
+src/vigilia/ml/training/__init__.py	Empty package initialization file for the ML training module.
+src/vigilia/shared/logging.py	Provides a helper function to retrieve named standard Python loggers.
+scripts/run_detector.py	Runs alert detection against the database and selects top findings per rule.
+frontend/src/App.tsx	Configures the main React application routes, layout shell, and page composition.
+frontend/src/components/AlertQueuePage.tsx	Renders the alert queue page with filtering, tabs, and bulk actions.
+frontend/src/components/AlertsTable.tsx	Renders a paginated table of recent alerts filtered by workspace scope.
+frontend/src/components/AuditPage.tsx	Displays the searchable, filterable audit log with hash-chain verification.
+frontend/src/components/CasesPage.tsx	Renders the escalated cases queue with filtering, tabs, and workload stats.
+frontend/src/components/Charts.tsx	Renders dashboard risk trend and monitoring charts using Recharts.
+frontend/src/components/CustomersPage.tsx	Displays the customer risk directory backed by the ledger API.
+frontend/src/components/DetailPages.tsx	Renders detail views for alerts, cases, audit events, reports, and rules.
+frontend/src/components/GraphExplorerPage.tsx	Provides an interactive Cypher and natural-language transaction graph explorer.
+frontend/src/components/Header.tsx	Renders the top workspace header with filters, search, theme toggle, and notifications.
+frontend/src/components/InfoPages.tsx	Renders read-only informational pages for access requests, policies, schedules, and support.
+frontend/src/components/InsightPages.tsx	Renders notifications, risk trend, risk map, and typology insight pages.
+frontend/src/components/InvestigatorsPage.tsx	Displays investigator team workload, metrics, and case assignment queues.
+frontend/src/components/Kpis.tsx	Renders key performance indicator cards with delta indicators.
+frontend/src/components/LandingPage.tsx	Renders the public marketing landing page for Vigilia AML.
+frontend/src/components/LedgerParts.tsx	Provides shared cursor pagination, error notices, and placeholder UI components.
+frontend/src/components/Logo.tsx	Renders the Vigilia AML SVG logo mark and wordmark.
+frontend/src/components/OpsParts.tsx	Provides shared UI building blocks for operations, governance, and account pages.
+frontend/src/components/Panels.tsx	Renders typology breakdown and geographic risk dashboard panels.
+frontend/src/components/ProfilePage.tsx	Displays the signed-in user profile, permissions, active sessions, and preferences.
+frontend/src/components/QueueParts.tsx	Provides shared stat cards, tabs, pills, and bulk action controls for queues.
+frontend/src/components/ReportsPage.tsx	Renders the regulatory report register and filing workflow status.
+frontend/src/components/RulesPage.tsx	Displays the detection rule library, model health metrics, and rule details.
+frontend/src/components/ScopeContext.tsx	Provides React context for persisting workspace filter scope across pages.
+frontend/src/components/SettingsPage.tsx	Renders workspace administration settings for general, security, notifications, and audit.
+frontend/src/components/Sidebar.tsx	Renders the main navigation sidebar with workspace, management, and admin links.
+frontend/src/components/SignInPage.tsx	Renders the sign-in form and authentication gate for the application.
+frontend/src/components/TransactionGraph.tsx	Renders an interactive SVG and HTML node relationship graph for transactions.
+frontend/src/components/TransactionsPage.tsx	Displays the transaction monitoring ledger table, filters, and summary metrics.
+frontend/src/components/useLedger.ts	Provides React hooks for aborted API requests and cursor-based pagination.
+frontend/src/components/useTable.ts	Provides a React hook for table tabs, search, filtering, sorting, and selection.
+frontend/src/components/useTheme.ts	Provides a React hook to read and update the application theme preference.
+frontend/src/components/WorkspaceLoadingPage.tsx	Displays the workspace connection progress steps and navigation guide while loading.
+frontend/src/data/graph.ts	Defines mock nodes and edges for the transaction graph explorer.
+frontend/src/data/mock.ts	Provides mock dashboard metrics, trends, and alerts data.
+frontend/src/data/ops.ts	Provides mock operational data for transactions, customers, reports, and rules.
+frontend/src/data/queue.ts	Provides mock data for the alert queue and cases pages.
+frontend/src/data/types.ts	Defines TypeScript interfaces for dashboard KPIs, alerts, and summary data.
+frontend/src/lib/alerts.ts	Provides pure helper functions for filtering and paginating alert lists.
+frontend/src/lib/alertsApi.ts	Defines TypeScript types and API helpers for alert endpoints.
+frontend/src/lib/auditApi.ts	Provides read-only API types and client functions for audit log endpoints.
+frontend/src/lib/authApi.ts	Provides API client functions for login, logout, profile, permissions, and sessions.
+frontend/src/lib/forceLayout.ts	Computes deterministic force-directed graph node coordinates using Fruchterman-Reingold layout.
+frontend/src/lib/format.ts	Provides pure formatting helpers for currency, deltas, percentages, risk bands, and initials.
+frontend/src/lib/graph.ts	Computes edge connection points and percentage coordinates for the transaction graph.
+frontend/src/lib/graphApi.ts	Provides API client functions and error types for the graph explorer endpoints.
+frontend/src/lib/ledgerApi.ts	Defines ledger API types, constants, and shared request helpers.
+frontend/src/lib/ops.ts	Provides pure helper functions for date sorting, dirty checking, and capacity tones.
+frontend/src/lib/queue.ts	Provides pure helpers for searching, filtering, ranking, and selecting queue items.
+frontend/src/lib/records.ts	Provides pure lookup functions to cross-reference alerts, cases, reports, and audit events.
+frontend/src/lib/scope.ts	Defines workspace scope types and pure filtering helpers for dates, units, and jurisdictions.
+frontend/src/lib/session.ts	Manages global authentication session state using an external React store.
+frontend/src/lib/theme.ts	Manages light, dark, and system theme preferences in localStorage.
+frontend/src/main.tsx	Initializes the theme and mounts the React application into the DOM.
