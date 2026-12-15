@@ -16,7 +16,7 @@ from __future__ import annotations
 import os
 from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import Depends, HTTPException, Request, Response
 
@@ -96,6 +96,17 @@ def current_principal(
     request: Request,
     store: AuthStore = Depends(get_auth_store),  # noqa: B008
     now: datetime = Depends(get_now),  # noqa: B008
+) -> Principal:
+    principal = enrollment_principal(request, store, now)
+    if principal.mfa_enrollment_required:
+        raise HTTPException(status_code=403, detail="Set up two-factor authentication to access Vigilia")
+    return principal
+
+
+def enrollment_principal(
+    request: Request,
+    store: Annotated[AuthStore, Depends(get_auth_store)],
+    now: Annotated[datetime, Depends(get_now)],
 ) -> Principal:
     principal, why = _resolve(request, store, now)
     if principal is None:

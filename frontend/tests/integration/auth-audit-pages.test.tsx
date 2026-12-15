@@ -8,7 +8,7 @@ import { MemoryRouter } from "react-router-dom";
 import App from "../../src/App";
 import { resetSession } from "../../src/lib/session";
 import { paths } from "../../src/routes";
-import { installFakeLedgerApi, type FakeApi } from "../fakeLedgerApi";
+import { installFakeLedgerApi, TEST_ME, type FakeApi } from "../fakeLedgerApi";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -77,6 +77,55 @@ describe("sign-in gate", () => {
     expect(button).toBeEnabled();
   });
 
+  it("shows the SSO link only when configured and submits MFA without resending the password", async () => {
+    resetSession();
+    const { api, user } = open(paths.transactions, (a) => {
+      signedOut(a);
+      a.reply("/v1/auth/options", { body: { sso_enabled: true } });
+      a.reply("/v1/auth/login", { body: { mfa_required: true } });
+      a.reply("/v1/auth/mfa/verify", { status: 401, body: { detail: "Invalid or already used verification code" } });
+    });
+    expect(await screen.findByRole("link", { name: "Sign in with SSO" })).toHaveAttribute("href", "/v1/auth/oidc/start");
+    await user.type(screen.getByLabelText("Username"), "amina");
+    await user.type(screen.getByLabelText("Password"), "correct horse");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    await screen.findByRole("heading", { name: "Verify sign-in" });
+    expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText("Verification code"), "000000");
+    await user.click(screen.getByRole("button", { name: "Verify" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Invalid or already used verification code");
+    api.reply("/v1/auth/mfa/verify", { body: TEST_ME });
+    await user.type(screen.getByLabelText("Verification code"), "123456");
+    await user.click(screen.getByRole("button", { name: "Verify" }));
+    expect(await screen.findByText("Amina Patel", { selector: ".user-name" })).toBeInTheDocument();
+    const sent = api.fetch.mock.calls.filter(([path]) => path === "/v1/auth/mfa/verify").at(-1)![1] as RequestInit;
+    expect(JSON.parse(sent.body as string)).toEqual({ code: "123456" });
+  });
+
+  it("opens verification after an SSO callback and returns to sign-in when it expires", async () => {
+    resetSession();
+    const { user } = open("/?sso=mfa", (a) => {
+      signedOut(a);
+      a.reply("/v1/auth/mfa/verify", { status: 410, body: { detail: "Verification expired. Sign in again." } });
+    });
+    await user.type(await screen.findByLabelText("Verification code"), "123456");
+    await user.click(screen.getByRole("button", { name: "Verify" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Verification expired");
+    expect(screen.getByLabelText("Password")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Sign in with SSO" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the workspace behind an administrator-required enrolment", async () => {
+    resetSession();
+    open(paths.transactions, (a) => {
+      a.reply("/v1/me", { body: { ...TEST_ME, mfa_enrollment_required: true } });
+      a.reply("/v1/me/mfa", { body: { available: true, enrolled: false, required: true } });
+    });
+    expect(await screen.findByRole("heading", { name: "Set up two-factor authentication" })).toBeInTheDocument();
+    expect(await screen.findByRole("form", { name: "Authenticator setup" })).toBeInTheDocument();
+    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+  });
+
   it("says the API is down instead of showing the sign-in form, and Retry checks again", async () => {
     resetSession();
     const { api, user } = open(paths.transactions, (a) => a.reply("/v1/me", { status: 503, body: { detail: "Database unavailable" } }));
@@ -110,6 +159,28 @@ describe("sign-in gate", () => {
 
 describe("profile page", () => {
   const sessionItems = () => within(screen.getByRole("list", { name: "Active sessions" })).getAllByRole("listitem");
+
+  it("enrols an authenticator and removes recovery codes after acknowledgement", async () => {
+    const secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+    const uri = `otpauth://totp/Vigilia:amina?secret=${secret}&issuer=Vigilia`;
+    const { user } = open(paths.profile, (a) => {
+      a.reply("/v1/me/mfa", { body: { available: true, enrolled: false, required: false } });
+      a.reply("/v1/me/mfa/setup", { body: { secret, uri } });
+      a.reply("/v1/me/mfa/confirm", { body: { recovery_codes: ["a6cf804b9c4249cdd0db60387d97985e"] } });
+    });
+    const panel = within(region("Two-factor authentication"));
+    await user.type(await panel.findByLabelText("Current password"), "correct horse");
+    await user.click(panel.getByRole("button", { name: "Set up authenticator" }));
+    expect(await panel.findByLabelText("Setup key")).toHaveValue(secret);
+    expect(panel.getByRole("link", { name: "Open authenticator" })).toHaveAttribute("href", uri);
+    await user.type(panel.getByLabelText("Authenticator code"), "123456");
+    await user.click(panel.getByRole("button", { name: "Confirm authenticator" }));
+    expect(await panel.findByRole("list", { name: "Recovery codes" })).toBeInTheDocument();
+    expect(panel.queryByLabelText("Setup key")).not.toBeInTheDocument();
+    await user.click(panel.getByRole("button", { name: "I saved the codes" }));
+    expect(panel.queryByRole("list", { name: "Recovery codes" })).not.toBeInTheDocument();
+    expect(panel.getByText("Authenticator enabled")).toBeInTheDocument();
+  });
 
   it("shows the signed-in account and which permissions it holds", async () => {
     open(paths.profile);

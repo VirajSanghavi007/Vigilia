@@ -38,14 +38,14 @@ frontend/src/components/LedgerParts.tsx	Provides shared cursor pagination, error
 frontend/src/components/Logo.tsx	Renders the Vigilia AML SVG logo mark and wordmark.
 frontend/src/components/OpsParts.tsx	Provides shared UI building blocks for operations, governance, and account pages.
 frontend/src/components/Panels.tsx	Renders typology breakdown and geographic risk dashboard panels.
-frontend/src/components/ProfilePage.tsx	Displays the signed-in user profile, permissions, active sessions, and preferences.
+frontend/src/components/ProfilePage.tsx	Displays the signed-in profile, permissions, sessions, authenticator setup and preferences.
 frontend/src/components/QueueParts.tsx	Provides shared stat cards, tabs, pills, and bulk action controls for queues.
 frontend/src/components/ReportsPage.tsx	Renders the regulatory report register and filing workflow status.
 frontend/src/components/RulesPage.tsx	Displays the detection rule library, model health metrics, and rule details.
 frontend/src/components/ScopeContext.tsx	Provides React context for persisting workspace filter scope across pages.
 frontend/src/components/SettingsPage.tsx	Renders workspace administration settings for general, security, notifications, and audit.
 frontend/src/components/Sidebar.tsx	Renders the main navigation sidebar with workspace, management, and admin links.
-frontend/src/components/SignInPage.tsx	Renders the sign-in form and authentication gate for the application.
+frontend/src/components/SignInPage.tsx	Renders password, SSO and two-factor sign-in and gates workspace access.
 frontend/src/components/TransactionGraph.tsx	Renders an interactive SVG and HTML node relationship graph for transactions.
 frontend/src/components/TransactionsPage.tsx	Displays the transaction monitoring ledger table, filters, and summary metrics.
 frontend/src/components/useLedger.ts	Provides React hooks for aborted API requests and cursor-based pagination.
@@ -60,7 +60,7 @@ frontend/src/data/types.ts	Defines TypeScript interfaces for dashboard KPIs, ale
 frontend/src/lib/alerts.ts	Provides pure helper functions for filtering and paginating alert lists.
 frontend/src/lib/alertsApi.ts	Defines TypeScript types and API helpers for alert endpoints.
 frontend/src/lib/auditApi.ts	Provides read-only API types and client functions for audit log endpoints.
-frontend/src/lib/authApi.ts	Provides API client functions for login, logout, profile, permissions, and sessions.
+frontend/src/lib/authApi.ts	Provides API client functions for sign-in, sign-out, authenticator setup, profile and sessions.
 frontend/src/lib/forceLayout.ts	Computes deterministic force-directed graph node coordinates using Fruchterman-Reingold layout.
 frontend/src/lib/format.ts	Provides pure formatting helpers for currency, deltas, percentages, risk bands, and initials.
 frontend/src/lib/graph.ts	Computes edge connection points and percentage coordinates for the transaction graph.
@@ -79,3 +79,15 @@ frontend/src/lib/analyticsApi.ts	Typed client for the /v1/analytics dashboard, r
 frontend/src/routes.ts	Route paths and link builders shared by every page.
 frontend/src/lib/csv.ts	Turns table rows into CSV text and downloads it as a dated vigilia-<name>.csv file.
 frontend/src/components/Notice.tsx	App-wide toast: NoticeProvider, useNotice to show a short message after a button click, useExport to download rows as CSV and confirm it.
+docs/figma-auth-prompt.md	Design prompt for the authenticator controls and sign-in states.
+frontend/src/components/MfaPanel.tsx	Shows authenticator status, enrolment, confirmation and one-time recovery codes.
+src/vigilia/api/v1/routers/auth.py	Exposes password, TOTP and OIDC sign-in, role policy and the user's own sessions.
+src/vigilia/domain/auth/factors.py	Defines authenticator state and verifies time-based codes.
+src/vigilia/infra/auth_crypto.py	Loads authenticator encryption and OIDC configuration from deployment secrets.
+src/vigilia/infra/db/migrations/versions/0007_auth_mfa_sso.py	Adds role MFA policy, encrypted authenticators, sign-in challenges and linked OIDC identities.
+src/vigilia/infra/oidc.py	Builds OIDC requests and validates signed ID tokens against provider JWKS.
+tests/oidc_fake.py	Provides an in-process OIDC provider with signed ID tokens and JWKS.
+tests/unit/test_totp.py	Checks TOTP against RFC vectors, the accepted clock window and setup URI generation.
+tests/unit/test_oidc.py	Checks OIDC configuration, PKCE and signed ID token validation.
+tests/smoke/test_mfa_sso_smoke.py	Exercises enrolment, sign-in and SSO through application routes and cookies.
+tests/integration/test_mfa_sso_postgres.py	Verifies authentication migration, factor replay and OIDC linking in isolated Postgres schemas.

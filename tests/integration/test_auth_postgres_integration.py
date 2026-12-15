@@ -81,7 +81,7 @@ class TestMigration:
     def test_seeded_roles_and_permissions(self, stores):
         store, _ = stores
         assert store.known_roles() == {"admin", "analyst", "auditor"}
-        assert [p.permission for p in store.all_permissions()] == ["alerts:read", "alerts:write", "audit:read", "graph:read", "ingest:write", "ledger:read"]
+        assert [p.permission for p in store.all_permissions()] == ["alerts:read", "alerts:write", "audit:read", "auth:mfa_policy", "graph:read", "ingest:write", "ledger:read"]
 
     def test_downgrade_and_upgrade_round_trip(self, db_url, stores):
         downgrade_to("0002", db_url)

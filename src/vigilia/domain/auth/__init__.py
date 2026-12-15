@@ -17,6 +17,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Literal, Protocol
 
+from .factors import AuthFlow, MfaAccount, MfaProof
+
 if TYPE_CHECKING:
     from vigilia.domain.audit import NewAuditEvent
 
@@ -52,6 +54,10 @@ class InvalidNewUser(ValueError):
     """A user the CLI was asked to create breaks a rule."""
 
 
+class AuthStateChanged(Exception):
+    pass
+
+
 @dataclass(frozen=True)
 class Principal:
     """Who is making this request, and what they may do."""
@@ -65,6 +71,7 @@ class Principal:
     session_id: str
     created_at: datetime
     last_login_at: datetime | None
+    mfa_enrollment_required: bool = False
 
     def can(self, permission: str) -> bool:
         return permission in self.permissions
@@ -212,8 +219,32 @@ class AuthStore(Protocol):
     def find_login_user(self, username: str) -> LoginUser | None: ...
 
     def create_session(
-        self, user_id: int, token_hash: bytes, device: str, ip: str | None, now: datetime, audit: NewAuditEvent
+        self, user_id: int, token_hash: bytes, device: str, ip: str | None, now: datetime, audit: NewAuditEvent,
+        *, prior_hash: bytes | None = None,
     ) -> SessionRecord: ...
+
+    def mfa_account(self, user_id: int) -> MfaAccount | None: ...
+
+    def start_mfa_setup(self, user_id: int, secret: bytes, until: datetime, audit: NewAuditEvent) -> bool: ...
+
+    def confirm_mfa_setup(
+        self, user_id: int, secret: bytes, step: int, recovery: list[bytes], token_hash: bytes, audit: NewAuditEvent
+    ) -> bool: ...
+
+    def set_mfa_policy(self, role: str, required: bool, audit: NewAuditEvent) -> bool: ...
+
+    def save_flow(self, token_hash: bytes, flow: AuthFlow, audit: NewAuditEvent) -> None: ...
+
+    def get_mfa_flow(self, token_hash: bytes, now: datetime) -> AuthFlow | None: ...
+
+    def take_oidc_flow(self, token_hash: bytes, browser_hash: bytes, now: datetime) -> AuthFlow | None: ...
+
+    def complete_mfa(
+        self, flow_hash: bytes, expected_secret: bytes, proof: MfaProof, token_hash: bytes,
+        device: str, events: tuple[NewAuditEvent, NewAuditEvent],
+    ) -> bool: ...
+
+    def oidc_user(self, issuer: str, subject: str, verified_email: str | None, audit: NewAuditEvent) -> LoginUser | None: ...
 
     def principal_for_token(self, token_hash: bytes) -> tuple[Principal, SessionRecord, bool] | None:
         """The session's principal, the session, and whether the user is disabled."""

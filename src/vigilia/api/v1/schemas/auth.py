@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 
 from vigilia.domain.auth import (
     ABSOLUTE_TIMEOUT,
@@ -22,6 +23,41 @@ class LoginIn(BaseModel):
     password: str = Field(min_length=1, max_length=MAX_PASSWORD_LENGTH, repr=False)
 
 
+class MfaCodeIn(BaseModel):
+    code: str = Field(max_length=128, repr=False)
+
+
+class MfaSetupIn(BaseModel):
+    password: str = Field(min_length=1, max_length=MAX_PASSWORD_LENGTH, repr=False)
+
+
+class MfaChallengeOut(BaseModel):
+    mfa_required: Literal[True] = True
+
+
+class MfaStatusOut(BaseModel):
+    available: bool
+    enrolled: bool
+    required: bool
+
+
+class MfaSetupOut(BaseModel):
+    secret: str = Field(repr=False)
+    uri: str = Field(repr=False)
+
+
+class MfaRecoveryOut(BaseModel):
+    recovery_codes: list[str] = Field(repr=False)
+
+
+class MfaPolicyIn(BaseModel):
+    required: StrictBool
+
+
+class AuthOptionsOut(BaseModel):
+    sso_enabled: bool
+
+
 class MeOut(BaseModel):
     user_id: str
     username: str
@@ -32,6 +68,7 @@ class MeOut(BaseModel):
     session_id: str
     created_at: datetime
     last_login_at: datetime | None
+    mfa_enrollment_required: bool = False
 
     @classmethod
     def of(cls, p: Principal) -> MeOut:
@@ -39,6 +76,7 @@ class MeOut(BaseModel):
             user_id=str(p.user_id), username=p.username, display_name=p.display_name, email=p.email,
             roles=sorted(p.roles), permissions=sorted(p.permissions), session_id=p.session_id,
             created_at=p.created_at, last_login_at=p.last_login_at,
+            mfa_enrollment_required=p.mfa_enrollment_required,
         )  # fmt: skip
 
 

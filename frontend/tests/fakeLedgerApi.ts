@@ -302,8 +302,12 @@ function route(method: string, url: URL, st: State, body: unknown): Reply {
     }
     case "/v1/auth/logout":
       return { status: 204, body: null };
+    case "/v1/auth/options":
+      return { body: { sso_enabled: false } };
     case "/v1/me":
       return { body: TEST_ME };
+    case "/v1/me/mfa":
+      return { body: { available: false, enrolled: false, required: false } };
     case "/v1/me/permissions":
       return { body: { roles: TEST_ME.roles,
         permissions: PERMISSIONS.map((x) => ({ ...x, granted: TEST_ME.permissions.includes(x.permission) })) } };

@@ -3,7 +3,7 @@
 // out from anywhere: any 401 dispatches UNAUTHORIZED_EVENT, and the store
 // drops back to the sign-in page with the server's reason.
 import { useSyncExternalStore } from "react";
-import { fetchMe, login, logout, type Me } from "./authApi";
+import { fetchMe, login, logout, verifyMfa, type Me } from "./authApi";
 import { LedgerApiError, UNAUTHORIZED_EVENT } from "./ledgerApi";
 
 export type SessionState =
@@ -43,8 +43,15 @@ export async function checkSession(): Promise<void> {
 }
 
 /** Throws LedgerApiError on a wrong password (401) or an outage (503 / 0), for the form to show. */
-export async function signIn(username: string, password: string): Promise<void> {
-  set({ status: "signed-in", me: await login(username, password) });
+export async function signIn(username: string, password: string): Promise<"signed-in" | "mfa"> {
+  const result = await login(username, password);
+  if ("mfa_required" in result) return "mfa";
+  set({ status: "signed-in", me: result });
+  return "signed-in";
+}
+
+export async function finishSignIn(code: string): Promise<void> {
+  set({ status: "signed-in", me: await verifyMfa(code) });
 }
 
 /** Ends the session server-side; the page signs out even if that call fails. */
