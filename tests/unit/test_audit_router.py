@@ -45,7 +45,7 @@ class TestList:
         assert first == {
             "event_id": "1", "occurred_at": "2026-03-02T09:00:00Z", "actor_user_id": "1", "actor_username": "olga",
             "action": LOGIN, "result": "success", "target": None, "ip": "testclient", "user_agent": "testclient",
-            "session_id": e1.session_id, "details": {}, "prev_hash": "00" * 32, "row_hash": e1.row_hash.hex(),
+            "session_id": e1.session_id, "details": {"method": "password", "mfa_enrollment_required": False}, "prev_hash": "00" * 32, "row_hash": e1.row_hash.hex(),
         }  # fmt: skip
         assert top["prev_hash"] == api.audit.events[1].row_hash.hex()
 

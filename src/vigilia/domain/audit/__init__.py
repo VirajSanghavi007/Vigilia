@@ -35,7 +35,18 @@ LOGOUT = "auth.logout"
 SESSION_REVOKED = "auth.session_revoked"
 ACCESS_DENIED = "auth.access_denied"
 USER_CREATED = "user.created"
-ACTIONS = (LOGIN, LOGIN_FAILED, LOGOUT, SESSION_REVOKED, ACCESS_DENIED, USER_CREATED)
+MFA_SETUP = "auth.mfa_setup"
+MFA_CONFIRM = "auth.mfa_confirm"
+MFA_CHALLENGE = "auth.mfa_challenge"
+MFA_VERIFY = "auth.mfa_verify"
+MFA_POLICY_CHANGED = "auth.mfa_policy"
+OIDC_START = "auth.oidc_start"
+OIDC_CALLBACK = "auth.oidc_callback"
+OIDC_LINK = "auth.oidc_link"
+ACTIONS = (
+    LOGIN, LOGIN_FAILED, LOGOUT, SESSION_REVOKED, ACCESS_DENIED, USER_CREATED,
+    MFA_SETUP, MFA_CONFIRM, MFA_CHALLENGE, MFA_VERIFY, MFA_POLICY_CHANGED, OIDC_START, OIDC_CALLBACK, OIDC_LINK,
+)
 
 GENESIS_HASH = bytes(32)
 HASH_VERSION = 1

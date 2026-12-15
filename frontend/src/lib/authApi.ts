@@ -13,7 +13,12 @@ export type Me = {
   session_id: string;
   created_at: string;
   last_login_at: string | null;
+  mfa_enrollment_required?: boolean;
 };
+
+export type LoginResult = Me | { mfa_required: true };
+export type MfaStatus = { available: boolean; enrolled: boolean; required: boolean };
+export type MfaSetup = { secret: string; uri: string };
 
 export type PermissionGrant = { permission: string; description: string; granted: boolean };
 export type MyPermissions = { roles: string[]; permissions: PermissionGrant[] };
@@ -29,7 +34,13 @@ export type ActiveSession = {
 };
 
 export const login = (username: string, password: string) =>
-  request<Me>("/auth/login", { method: "POST", body: { username, password } });
+  request<LoginResult>("/auth/login", { method: "POST", body: { username, password } });
+export const fetchAuthOptions = (signal?: AbortSignal) => request<{ sso_enabled: boolean }>("/auth/options", { signal });
+export const verifyMfa = (code: string) => request<Me>("/auth/mfa/verify", { method: "POST", body: { code } });
+export const fetchMfaStatus = (signal?: AbortSignal) => request<MfaStatus>("/me/mfa", { signal });
+export const startMfa = (password: string) => request<MfaSetup>("/me/mfa/setup", { method: "POST", body: { password } });
+export const confirmMfa = (code: string) =>
+  request<{ recovery_codes: string[] }>("/me/mfa/confirm", { method: "POST", body: { code } });
 export const logout = () => request<void>("/auth/logout", { method: "POST" });
 export const fetchMe = (signal?: AbortSignal) => request<Me>("/me", { signal });
 export const fetchMyPermissions = (signal?: AbortSignal) => request<MyPermissions>("/me/permissions", { signal });

@@ -13,6 +13,7 @@ import { isDirty } from "../lib/ops";
 import { useSession } from "../lib/session";
 import { paths } from "../routes";
 import { ApiErrorNote, NotYet } from "./LedgerParts";
+import { MfaPanel } from "./MfaPanel";
 import { Field, More, Note, SaveBar, Toggle } from "./OpsParts";
 import { useApi } from "./useLedger";
 import { useTheme } from "./useTheme";
@@ -54,7 +55,6 @@ function Profile({ me }: { me: Me }) {
           <p className="card-sub">{roleLabel(me.roles)} · @{me.username}</p>
           <p className="card-sub">{me.email ?? "No email on file"}</p>
         </div>
-        <span className="pill grey sso"><ShieldCheck size={12} />Username and password</span>
       </section>
 
       <div className="profile-layout">
@@ -99,6 +99,10 @@ function Profile({ me }: { me: Me }) {
             <Note tone="warn">Preferences are not stored on the server yet: they last until this page is reloaded.</Note>
           </section>
           <Sessions me={me} />
+          <section className="card" role="region" aria-label="Two-factor authentication">
+            <h2>Two-factor authentication</h2>
+            <MfaPanel />
+          </section>
         </div>
       </div>
       <SaveBar dirty={dirty} title="Your preferences, your workspace" sub="Personal changes do not alter workspace policies." saveLabel="Save profile"
@@ -158,7 +162,6 @@ function Sessions({ me }: { me: Me }) {
     <section className="card" role="region" aria-label="Security & sessions">
       <div className="card-head"><h2>Security & sessions</h2><span className="pill teal"><ShieldCheck size={11} />Protected</span></div>
       <dl className="kv three">
-        <div><dt>Sign-in method</dt><dd>Username and password</dd></div>
         <div><dt>Multi-factor authentication</dt><dd><NotYet why="MFA is not built yet." /></dd></div>
         <div><dt>Last successful sign-in</dt><dd>{me.last_login_at ? whenUtc(me.last_login_at) : "Never"}</dd></div>
       </dl>
