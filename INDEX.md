@@ -17,7 +17,7 @@ scripts -> ml  (3)
 tests -> api  (12)
 tests -> domain  (17)
 tests -> infra  (26)
-tests -> ml  (25)
+tests -> ml  (29)
 ```
 
 ## Files
@@ -431,11 +431,11 @@ tests -> ml  (25)
   - used by: `tests/unit/test_temporal_transaction_graph.py`
 - `src/vigilia/ml/graph/temporal.py`: Builds monthly causal transaction graphs and fits training-only feature scaling.
   - uses: `src/vigilia/ml/synthetic/timeline.py`
-  - used by: `src/vigilia/ml/training/benchmark_gnn.py`, `src/vigilia/ml/training/transaction_gnn.py`, `tests/integration/test_transaction_gnn_integration.py`, `tests/unit/test_temporal_transaction_graph.py`, `tests/unit/test_transaction_gnn.py`
+  - used by: `src/vigilia/ml/training/benchmark_elliptic.py`, `src/vigilia/ml/training/benchmark_gnn.py`, `src/vigilia/ml/training/transaction_gnn.py`, `tests/integration/test_transaction_gnn_integration.py`, `tests/unit/test_temporal_transaction_graph.py`, `tests/unit/test_transaction_gnn.py`
 - `src/vigilia/ml/inference/__init__.py`: Empty package initialization file for the ML inference module.
 - `src/vigilia/ml/models/__init__.py`: Empty package initialization file for the ML models module.
 - `src/vigilia/ml/models/transaction_gnn.py`: Implements a directed mean-aggregation transaction encoder and binary head.
-  - used by: `src/vigilia/ml/training/transaction_gnn.py`, `tests/integration/test_transaction_gnn_integration.py`, `tests/smoke/test_transaction_gnn_smoke.py`
+  - used by: `src/vigilia/ml/training/benchmark_elliptic.py`, `src/vigilia/ml/training/transaction_gnn.py`, `tests/integration/test_transaction_gnn_integration.py`, `tests/smoke/test_transaction_gnn_smoke.py`
 - `src/vigilia/ml/registry/__init__.py`: Model registry factory.
   - uses: `src/vigilia/ml/registry/base.py`, `src/vigilia/ml/registry/local_registry.py`
   - used by: `src/vigilia/ml/training/benchmark_gnn.py`, `tests/integration/test_transaction_gnn_integration.py`
@@ -473,6 +473,10 @@ tests -> ml  (25)
   - uses: `src/vigilia/ml/synthetic/config.py`, `src/vigilia/ml/synthetic/timeline.py`
   - used by: `src/vigilia/ml/synthetic/behaviour.py`, `src/vigilia/ml/synthetic/generate.py`, `src/vigilia/ml/synthetic/labels.py`, `src/vigilia/ml/synthetic/typologies.py`, `tests/unit/test_synthetic_parts.py`
 - `src/vigilia/ml/training/__init__.py`: Empty package initialization file for the ML training module.
+  - used by: `tests/integration/test_benchmark_elliptic_integration.py`, `tests/unit/test_benchmark_elliptic.py`
+- `src/vigilia/ml/training/benchmark_elliptic.py`: Trains and evaluates supervised and masked-pretrained TransactionGNN models on temporal Elliptic splits.
+  - uses: `src/vigilia/ml/graph/temporal.py`, `src/vigilia/ml/models/transaction_gnn.py`, `src/vigilia/ml/training/transaction_gnn.py`
+  - used by: `tests/integration/test_benchmark_elliptic_integration.py`, `tests/unit/test_benchmark_elliptic.py`
 - `src/vigilia/ml/training/benchmark_gnn.py`: Benchmarks bounded synthetic datasets, reports generator leakage and publishes models through the registry.
   - uses: `src/vigilia/ml/graph/temporal.py`, `src/vigilia/ml/registry/__init__.py`, `src/vigilia/ml/training/transaction_evaluation.py`, `src/vigilia/ml/training/transaction_gnn.py`
   - used by: `tests/integration/test_transaction_gnn_integration.py`
@@ -481,7 +485,7 @@ tests -> ml  (25)
   - used by: `src/vigilia/ml/training/benchmark_gnn.py`, `tests/smoke/test_transaction_gnn_smoke.py`, `tests/unit/test_transaction_gnn.py`
 - `src/vigilia/ml/training/transaction_gnn.py`: Fits transaction GNNs with optional masked pretraining and resumable checkpoints.
   - uses: `src/vigilia/ml/graph/temporal.py`, `src/vigilia/ml/models/transaction_gnn.py`
-  - used by: `src/vigilia/ml/training/benchmark_gnn.py`, `tests/unit/test_transaction_gnn.py`
+  - used by: `src/vigilia/ml/training/benchmark_elliptic.py`, `src/vigilia/ml/training/benchmark_gnn.py`, `tests/unit/test_transaction_gnn.py`
 
 ### src/vigilia/shared
 
@@ -491,11 +495,14 @@ tests -> ml  (25)
 
 ### tests
 
+- `tests/elliptic_fixture.py`: Writes a small Elliptic dataset with known and unknown labels and cross-step edges.
 - `tests/oidc_fake.py`: Provides an in-process OIDC provider with signed ID tokens and JWKS.
   - uses: `src/vigilia/infra/__init__.py`, `src/vigilia/infra/oidc.py`
 
 ### tests/integration
 
+- `tests/integration/test_benchmark_elliptic_integration.py`: Trains both models on real CSV fixtures, checks temporal metrics and verifies checkpoint reuse.
+  - uses: `src/vigilia/ml/training/__init__.py`, `src/vigilia/ml/training/benchmark_elliptic.py`
 - `tests/integration/test_governance_postgres.py`: Verifies rule counts, SAR persistence and audit atomicity in isolated Postgres schemas.
   - uses: `src/vigilia/domain/alerts/__init__.py`, `src/vigilia/domain/alerts/rules.py`, `src/vigilia/domain/audit/__init__.py`, `src/vigilia/domain/governance.py`, `src/vigilia/infra/db/__init__.py`, `src/vigilia/infra/db/audit_repo.py`, `src/vigilia/infra/db/config.py`, `src/vigilia/infra/db/governance_repo.py`, `src/vigilia/infra/db/migrate.py`, `src/vigilia/infra/db/pool.py`
 - `tests/integration/test_ledger_graph_sync_integration.py`: Verifies restart, backfill, eviction, and replacement against isolated Postgres and Memgraph data.
@@ -509,6 +516,7 @@ tests -> ml  (25)
 
 ### tests/smoke
 
+- `tests/smoke/test_benchmark_elliptic_smoke.py`: Runs the Elliptic CLI on a small dataset and checks its JSON output.
 - `tests/smoke/test_governance_smoke.py`: Checks application startup and the rule and SAR OpenAPI routes.
   - uses: `src/vigilia/api/main.py`
 - `tests/smoke/test_ledger_graph_sync_smoke.py`: Exercises the sync CLI with a mocked job.
@@ -522,6 +530,8 @@ tests -> ml  (25)
 
 ### tests/unit
 
+- `tests/unit/test_benchmark_elliptic.py`: Checks feature scaling, causal neighborhoods, threshold selection and CLI configuration.
+  - uses: `src/vigilia/ml/training/__init__.py`, `src/vigilia/ml/training/benchmark_elliptic.py`
 - `tests/unit/test_benchmark_gnn.py`: Checks the bounded preset, row limit, snapshot cutoff and leakage reporting with mocked training.
   - uses: `src/vigilia/ml/synthetic/config.py`
 - `tests/unit/test_governance_domain.py`: Checks SAR source evidence, identifiers and filing state.

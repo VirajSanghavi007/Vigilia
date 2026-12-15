@@ -47,6 +47,10 @@ Each model cell uses PR-AUC / ROC-AUC / recall at 100. Record the split's positi
 
 Reading (2026-12-15): with fraud now spread across the year, each test window holds 364 to 396 positives, so these numbers are no longer noise from a starved window. They are still close to random: ROC-AUC 0.45 to 0.66 for every model, and no model wins on every seed (XGBoost and the supervised GNN lead on seed 7, the rules on seeds 11 and 23). Masked pretraining does not beat the supervised GNN consistently. The training snapshot has only 247 to 647 labelled positives, because labels come from simulated investigations before the cutoff (22% labelled share, 60% discovery, 3% noise); that is the most likely limit, followed by model size (eight epochs, width 24, CPU).
 
+### Elliptic check (2026-12-15)
+
+To separate a model bug from a data problem, the same TransactionGNN and training code ran on Elliptic (`benchmark_elliptic.py`, standard split, test steps 35-49): supervised ROC-AUC 0.893, PR-AUC 0.638, F1 0.557; masked-pretrained 0.869 / 0.593 / 0.534. That is in line with this repo's earlier GNNs (docs/elliptic_benchmark/BENCHMARK.md), so the model and training loop can learn. The near-random synthetic scores therefore come from what the model is given there: only amount, hour, weekday and channel per transaction, mean aggregation that cannot count neighbours, and at most eight earlier incoming transfers with no outgoing history, so fan-in and fan-out patterns are invisible to it. Next step: add causal per-account counts of distinct senders and recipients over the trailing seven days (and similar velocity features) before truncating neighbours.
+
 ### Generator 1.2.0 results
 
 Historical results with the retuned preset (2026-12-15, CPU, eight epochs per phase, hidden width 24). Model cells use PR-AUC / recall at 100.

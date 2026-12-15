@@ -130,3 +130,8 @@ tests/unit/test_transaction_gnn.py	Tests masked inputs, supervision masks, alert
 src/vigilia/ml/synthetic/typologies.py	Builds laundering patterns and places them throughout the simulated settlement calendar.
 tests/unit/test_synthetic_parts.py	Checks synthetic generator components, including monthly fraud placement and schedule constraints.
 tests/smoke/test_synthetic_generator_smoke.py	Generates and validates a tiny Parquet dataset with illicit transactions in every simulated month.
+src/vigilia/ml/training/benchmark_elliptic.py	Trains and evaluates supervised and masked-pretrained TransactionGNN models on temporal Elliptic splits.
+tests/elliptic_fixture.py	Writes a small Elliptic dataset with known and unknown labels and cross-step edges.
+tests/unit/test_benchmark_elliptic.py	Checks feature scaling, causal neighborhoods, threshold selection and CLI configuration.
+tests/smoke/test_benchmark_elliptic_smoke.py	Runs the Elliptic CLI on a small dataset and checks its JSON output.
+tests/integration/test_benchmark_elliptic_integration.py	Trains both models on real CSV fixtures, checks temporal metrics and verifies checkpoint reuse.

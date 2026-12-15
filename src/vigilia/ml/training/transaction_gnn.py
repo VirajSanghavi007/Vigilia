@@ -30,15 +30,27 @@ def training_labels(graph: GraphMonth, labels: pd.Series) -> Tensor:
 
 def masked_loss(
     model: TransactionGNN, decoder: nn.Linear, x: Tensor, edges: Tensor,
-    masked: Tensor,
+    masked: Tensor, *, continuous: bool = False,
 ) -> Tensor:
     corrupted = x.clone()
-    corrupted[masked, 0] = 0
-    corrupted[masked, CHANNEL_START:] = 0
+    if continuous:
+        corrupted[masked] = 0
+    else:
+        corrupted[masked, 0] = 0
+        corrupted[masked, CHANNEL_START:] = 0
     reconstructed = decoder(model.encode(corrupted, edges, masked)[masked])
+    if continuous:
+        return F.mse_loss(reconstructed, x[masked])
     return F.mse_loss(reconstructed[:, 0], x[masked, 0]) + F.cross_entropy(
         reconstructed[:, 1:], x[masked, CHANNEL_START:].argmax(dim=1),
     )
+
+
+def supervised_loss(model: TransactionGNN, x: Tensor, edges: Tensor, y: Tensor, weight: Tensor) -> Tensor | None:
+    labelled = y.ge(0)
+    if not labelled.any():
+        return None
+    return F.binary_cross_entropy_with_logits(model(x, edges)[labelled], y[labelled].float(), pos_weight=weight)
 
 
 def run_phase(
@@ -75,10 +87,7 @@ def run_phase(
                 masked[:graph.first_target] = False
                 loss = masked_loss(model, decoder, x, edges, masked) if masked.any() else None
             else:
-                labelled = y.ge(0)
-                loss = F.binary_cross_entropy_with_logits(
-                    model(x, edges)[labelled], y[labelled].float(), pos_weight=weight,
-                ) if labelled.any() else None
+                loss = supervised_loss(model, x, edges, y, weight)
             if loss is not None:
                 optimizer.zero_grad(set_to_none=True)
                 loss.backward()

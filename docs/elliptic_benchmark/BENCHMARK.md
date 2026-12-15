@@ -16,6 +16,10 @@ Temporal split: train = time steps 1-34, test = time steps 35-49. Metric definit
 | Temporal Static MultiGNN | 0.8821 | +0.1164 | 0.4461 | +0.2992 | 0.4848 | +0.2137 | 21.9190 |
 | Unified GNN v1 (SAGE+GAT+Temporal, Optuna, single split, pos_weight) | 0.8515 | +0.0858 | 0.3641 | +0.2172 | 0.1909 | -0.0802 | 31.7968 |
 | Unified GNN v2 (rolling CV, BatchNorm only, F1 objective) | 0.8304 | +0.0647 | 0.3245 | +0.1777 | 0.2500 | -0.0211 | 135.9505 |
+| Vigilia TransactionGNN, supervised (2026-12-15, hidden 64, epoch 8 of 12, 8 CPU threads) | 0.8929 | +0.1272 | 0.6376 | +0.4907 | 0.5566 | +0.2855 | about 60 |
+| Vigilia TransactionGNN, masked-feature pretrained | 0.8690 | +0.1033 | 0.5933 | +0.4464 | 0.5337 | +0.2626 | about 60 |
+
+The two Vigilia TransactionGNN rows come from `python -m vigilia.ml.training.benchmark_elliptic` (seed 7; steps 1-29 fit, 30-34 pick the epoch and the F1 threshold, 35-49 test). Split by period: steps 35-42 ROC-AUC 0.929 / PR-AUC 0.751 / F1 0.645 (supervised), steps 43-49 after the dark-market shutdown ROC-AUC 0.688 / PR-AUC 0.047 / F1 0.053. The supervised model matches the best earlier GNN on ROC-AUC (0.893 vs 0.903) and beats it on PR-AUC (0.638 vs 0.565); tree models stay ahead, as in the literature. Masked pretraining does not help here either.
 
 ## Classification reports
 
