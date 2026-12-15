@@ -246,10 +246,105 @@ jobs:
     runs-on: ubuntu-22.04
     needs: [docker-build]
     if: github.ref == 'refs/heads/production' && needs.docker-build.result == 'success'
+    permissions:
+      contents: read
+      packages: write
     environment:
       name: production
     steps:
-      - name: Deploy placeholder
+      - name: Deployment disabled notice
+        if: vars.DEPLOY_ENABLED != 'true'
         run: |
-          echo "No deploy target configured yet — add the real deploy steps here."
-          echo "This job only exists to require human approval before anything ships."
+          echo "Deploy job is disabled by default (vars.DEPLOY_ENABLED != 'true')."
+          echo "Configure production environment secrets and set DEPLOY_ENABLED=true to enable GHCR push and SSH deploy."
+
+      - name: Checkout repository
+        if: vars.DEPLOY_ENABLED == 'true'
+        uses: actions/checkout@v4.2.2
+
+      - name: Normalize image owner
+        id: meta
+        if: vars.DEPLOY_ENABLED == 'true'
+        run: |
+          OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          echo "owner=$OWNER" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        if: vars.DEPLOY_ENABLED == 'true'
+        uses: docker/setup-buildx-action@v3.8.0
+
+      - name: Log in to GHCR
+        if: vars.DEPLOY_ENABLED == 'true'
+        uses: docker/login-action@v3.3.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push backend image
+        if: vars.DEPLOY_ENABLED == 'true'
+        uses: docker/build-push-action@v6.10.0
+        with:
+          context: .
+          file: Dockerfile
+          push: true
+          tags: |
+            ghcr.io/${{ steps.meta.outputs.owner }}/vigilia-backend:${{ github.sha }}
+            ghcr.io/${{ steps.meta.outputs.owner }}/vigilia-backend:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build and push frontend image
+        if: vars.DEPLOY_ENABLED == 'true'
+        uses: docker/build-push-action@v6.10.0
+        with:
+          context: ./frontend
+          file: frontend/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/${{ steps.meta.outputs.owner }}/vigilia-frontend:${{ github.sha }}
+            ghcr.io/${{ steps.meta.outputs.owner }}/vigilia-frontend:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Deploy over SSH
+        if: vars.DEPLOY_ENABLED == 'true'
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          BACKEND_IMAGE: ghcr.io/${{ steps.meta.outputs.owner }}/vigilia-backend:${{ github.sha }}
+          FRONTEND_IMAGE: ghcr.io/${{ steps.meta.outputs.owner }}/vigilia-frontend:${{ github.sha }}
+        run: |
+          set -euo pipefail
+          KEY_FILE="$RUNNER_TEMP/deploy_ssh_key"
+          HOSTS_FILE="$RUNNER_TEMP/deploy_known_hosts"
+          cleanup() {
+            rm -f "$KEY_FILE" "$HOSTS_FILE"
+          }
+          trap cleanup EXIT
+          umask 077
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$KEY_FILE"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$HOSTS_FILE"
+          SSH_PORT="${DEPLOY_PORT:-22}"
+          TARGET_DIR="${DEPLOY_PATH:-/opt/vigilia}"
+          ssh -i "$KEY_FILE" -p "$SSH_PORT" \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$HOSTS_FILE" \
+            "${DEPLOY_USER}@${DEPLOY_HOST}" \
+            "cd '$TARGET_DIR' && \
+            VIGILIA_BACKEND_IMAGE='$BACKEND_IMAGE' \
+            VIGILIA_FRONTEND_IMAGE='$FRONTEND_IMAGE' \
+            docker compose -f docker-compose.prod.yml pull backend frontend && \
+            VIGILIA_BACKEND_IMAGE='$BACKEND_IMAGE' \
+            VIGILIA_FRONTEND_IMAGE='$FRONTEND_IMAGE' \
+            docker compose -f docker-compose.prod.yml up -d postgres memgraph && \
+            VIGILIA_BACKEND_IMAGE='$BACKEND_IMAGE' \
+            VIGILIA_FRONTEND_IMAGE='$FRONTEND_IMAGE' \
+            docker compose -f docker-compose.prod.yml run --rm backend python -m vigilia.infra.db.migrate && \
+            VIGILIA_BACKEND_IMAGE='$BACKEND_IMAGE' \
+            VIGILIA_FRONTEND_IMAGE='$FRONTEND_IMAGE' \
+            docker compose -f docker-compose.prod.yml up -d --remove-orphans"
