@@ -56,6 +56,37 @@ describe("overview from the ledger", () => {
     expect(kpi("Volume")).toHaveTextContent("$18.9K+35.0%");
   });
 
+  it("shows alert counts and ranked detail links, then updates them for Today", async () => {
+    const { user } = renderOverview();
+    await screen.findByText("Jan 1 to Jan 30, 2026");
+    for (const [label, value] of [["Flagged transactions", "5"], ["High-risk alerts", "2"], ["Open cases", "1"], ["SLA breaches", "1"]]) {
+      expect(within(kpi(label)).getByText(value, { selector: ".kpi-value" })).toBeInTheDocument();
+    }
+    expect(screen.getByRole("region", { name: "Alert severity" })).toHaveTextContent("4 alerts in scope");
+    const typology = screen.getByRole("region", { name: "Alert typology breakdown" });
+    expect(within(typology).getByText("Structuring").closest("li")).toHaveTextContent("50.0%");
+    const top = screen.getByRole("region", { name: "Top alerts" });
+    const rows = within(top).getAllByRole("row").slice(1);
+    expect(rows.map((row) => within(row).getByRole("link").textContent)).toEqual(["ALT-000030", "ALT-000028", "ALT-000012"]);
+    expect(rows[0]).toHaveTextContent("Individual 501StructuringCritical97$3,000.05");
+    expect(within(rows[0]).getByRole("link")).toHaveAttribute("href", "/alerts/ALT-000030");
+    await user.selectOptions(range(), "today");
+    await screen.findByText("1 alert in scope");
+    expect(kpi("Open cases")).toHaveTextContent("0");
+    expect(within(screen.getByRole("region", { name: "Top alerts" })).getAllByRole("row")).toHaveLength(2);
+  });
+
+  it("shows zeroes and empty panels when filters exclude all alerts", async () => {
+    const { user } = renderOverview();
+    await screen.findByText("Jan 1 to Jan 30, 2026");
+    await user.selectOptions(range(), "today");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Business unit" }), "Payments & remittance");
+    expect(await screen.findByText("No open alerts in the selected scope")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Alert typology breakdown" })).toHaveTextContent("No alerts in the selected scope");
+    expect(screen.getByRole("region", { name: "Alert severity" })).toHaveTextContent("0 alerts in scope");
+    expect(kpi("Flagged transactions")).toHaveTextContent("0");
+  });
+
   it("sends the business unit and jurisdiction to every ledger panel", async () => {
     const { api, user } = renderOverview();
     await screen.findByTestId("line-days", undefined, { timeout: 5000 });
@@ -98,7 +129,7 @@ describe("overview from the ledger", () => {
     expect((await screen.findAllByText(/Ledger database unavailable/)).length).toBeGreaterThan(0);
     expect(screen.queryByText("$46.5K")).not.toBeInTheDocument();
     expect(await screen.findByText(/Ledger unavailable/)).toBeInTheDocument();
-    for (const name of ["Transaction monitoring", "Geographic risk"]) {
+    for (const name of ["Transaction monitoring", "Geographic risk", "Alert severity", "Alert typology breakdown", "Top alerts"]) {
       const panel = await screen.findByRole("region", { name });
       expect(within(panel).getByText(/Ledger database unavailable/)).toBeInTheDocument();
     }

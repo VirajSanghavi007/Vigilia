@@ -1,8 +1,5 @@
-// Client for the ledger analytics endpoints (/v1/dashboard, /v1/analytics/*,
-// /v1/scope-options, /v1/search). Everything here is computed from the raw
-// ledger: there is no detector yet, so nothing here is an alert count.
-// IDs arrive as strings (int64 does not fit a JS number); money is integer cents.
 import type { Kpi } from "../data/types";
+import type { AlertSeverity } from "./alertsApi";
 import { formatCompactCents, queryString, request } from "./ledgerApi";
 import type { Scope } from "./scope";
 
@@ -14,11 +11,16 @@ export type JurisdictionRisk = {
   country: string; tx_count: number; volume_cents: number; customers: number;
   high_risk_customers: number; high_risk_share: number;
 };
+export type TopAlert = {
+  id: string; customer_name: string; typology: string; severity: AlertSeverity; score: number; amount_cents: number;
+};
 export type DashboardOut = {
   as_of: string | null; scope: ScopeOut; previous: PeriodOut;
   kpis: LedgerKpis; previous_kpis: LedgerKpis;
   volume_by_hour: HourVolume[]; jurisdictions: JurisdictionRisk[];
-  /** Panels the API cannot fill until the detector exists (ROADMAP step 6). */
+  flagged_transactions: number; high_risk_alerts: number; open_cases: number; sla_breaches: number;
+  alert_severity: Partial<Record<AlertSeverity, number>>; typology_breakdown: Record<string, number>;
+  top_alerts: TopAlert[];
   unavailable: string[];
 };
 export type JurisdictionsOut = { as_of: string | null; scope: ScopeOut; items: JurisdictionRisk[] };
@@ -130,3 +132,14 @@ export const PANEL_NAMES: Record<string, string> = {
   typology_breakdown: "Typology breakdown",
   top_alerts: "Top alerts",
 };
+
+export function alertKpiCards(d: DashboardOut): Kpi[] {
+  const metrics = [
+    ["flagged_transactions", "flag"], ["high_risk_alerts", "alert"],
+    ["open_cases", "case"], ["sla_breaches", "target"],
+  ] as const;
+  return metrics.map(([id, icon]) => ({
+    id, icon, label: PANEL_NAMES[id], value: d[id]?.toLocaleString("en-US") ?? "",
+    delta: null, deltaUnit: "%", higherIsBetter: null, sub: "",
+  }));
+}

@@ -3,9 +3,6 @@
 What the dashboard may ask of the ledger, independent of where it is
 stored. infra/db/analytics_repo.py implements LedgerAnalytics on Postgres.
 
-The ledger has no alerts, scores or typology labels, so nothing here is a
-model output. "Risk" always means the customer's KYC risk tier.
-
 Scope. A query is bounded by a period of whole UTC days, resolved against
 the ledger's last day (the synthetic ledger's dates are not "now"), and
 optionally narrowed to one customer type (the dashboard's business unit)
@@ -37,18 +34,7 @@ UNIT_LABELS: dict[str, str] = {
     "msb": "Payments & remittance",
 }
 
-# Overview panels that need alerts. They stay empty until the detector
-# exists (ROADMAP step 6); the API names them so the UI can say so.
-ALERT_BACKED_PANELS: tuple[str, ...] = (
-    "flagged_transactions",
-    "high_risk_alerts",
-    "open_cases",
-    "false_positive_rate",
-    "sla_breaches",
-    "alert_severity",
-    "typology_breakdown",
-    "top_alerts",
-)
+UNAVAILABLE_PANELS = ("false_positive_rate",)
 
 _COUNTRY = re.compile(r"[A-Z]{2}")
 
@@ -191,6 +177,27 @@ class TrendSummary:
 
 
 @dataclass(frozen=True)
+class TopAlert:
+    id: str
+    customer_name: str
+    typology: str
+    severity: str
+    score: int
+    amount_cents: int
+
+
+@dataclass(frozen=True)
+class AlertPanels:
+    flagged_transactions: int
+    high_risk_alerts: int
+    open_cases: int
+    sla_breaches: int
+    alert_severity: dict[str, int]
+    typology_breakdown: dict[str, int]
+    top_alerts: list[TopAlert]
+
+
+@dataclass(frozen=True)
 class DashboardSummary:
     as_of: date | None
     scope: AnalyticsScope
@@ -199,7 +206,8 @@ class DashboardSummary:
     previous_kpis: Kpis
     volume_by_hour: list[HourBucket]
     jurisdictions: list[JurisdictionRow]
-    unavailable: tuple[str, ...] = ALERT_BACKED_PANELS
+    alerts: AlertPanels
+    unavailable: tuple[str, ...] = UNAVAILABLE_PANELS
 
 
 @dataclass(frozen=True)
@@ -272,6 +280,8 @@ class LedgerAnalytics(Protocol):
 
     def jurisdictions(self, scope: AnalyticsScope) -> list[JurisdictionRow]: ...
 
+    def alert_panels(self, scope: AnalyticsScope) -> AlertPanels: ...
+
     def risk_trend(self, scope: AnalyticsScope) -> list[TrendPoint]: ...
 
     def scope_options(self) -> ScopeOptions: ...
@@ -289,4 +299,5 @@ def build_dashboard(src: LedgerAnalytics, scope: AnalyticsScope, as_of: date | N
         previous_kpis=src.kpis(scope.with_period(previous)),
         volume_by_hour=fill_hours(src.volume_by_hour(scope)),
         jurisdictions=src.jurisdictions(scope),
+        alerts=src.alert_panels(scope),
     )

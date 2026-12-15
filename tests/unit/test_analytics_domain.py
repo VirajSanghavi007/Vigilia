@@ -8,10 +8,10 @@ from datetime import date
 import pytest
 
 from vigilia.domain.analytics import (
-    ALERT_BACKED_PANELS,
     INT64_MAX,
     INT64_MIN,
     MAX_SPAN_DAYS,
+    AlertPanels,
     AnalyticsScope,
     HourBucket,
     JurisdictionRow,
@@ -196,6 +196,7 @@ class TestParseSearchId:
 class FakeAnalytics:
     def __init__(self):
         self.kpi_scopes: list[AnalyticsScope] = []
+        self.alert_scopes: list[AnalyticsScope] = []
 
     def kpis(self, scope):
         self.kpi_scopes.append(scope)
@@ -206,6 +207,10 @@ class FakeAnalytics:
 
     def jurisdictions(self, scope):
         return [JurisdictionRow("US", 1, 10, 1, 0)]
+
+    def alert_panels(self, scope):
+        self.alert_scopes.append(scope)
+        return AlertPanels(3, 2, 1, 0, {"high": 2}, {"Fan-in": 2}, [])
 
 
 def test_build_dashboard_compares_with_the_previous_period():
@@ -218,4 +223,6 @@ def test_build_dashboard_compares_with_the_previous_period():
     assert d.previous == prev and d.as_of == LAST and d.scope == scope
     assert len(d.volume_by_hour) == 24 and d.volume_by_hour[3] == HourBucket(3, 1, 10)
     assert d.jurisdictions == [JurisdictionRow("US", 1, 10, 1, 0)]
-    assert d.unavailable == ALERT_BACKED_PANELS
+    assert src.alert_scopes == [scope]
+    assert d.alerts == AlertPanels(3, 2, 1, 0, {"high": 2}, {"Fan-in": 2}, [])
+    assert d.unavailable == ("false_positive_rate",)

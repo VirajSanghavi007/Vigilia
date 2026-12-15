@@ -11,8 +11,8 @@ from tests.auth_fakes import FakeAuditLog
 
 from vigilia.api.main import app
 from vigilia.domain.analytics import (
-    ALERT_BACKED_PANELS,
     INT64_MAX,
+    AlertPanels,
     AnalyticsScope,
     HourBucket,
     JurisdictionRow,
@@ -20,6 +20,7 @@ from vigilia.domain.analytics import (
     Period,
     ScopeOptions,
     SearchHit,
+    TopAlert,
     TrendPoint,
 )
 from vigilia.domain.audit import ACCESS_DENIED
@@ -56,6 +57,13 @@ class FakeAnalytics:
         self.scopes.append(("jurisdictions", scope))
         return [JurisdictionRow("US", 10, 5000, 4, 1)]
 
+    def alert_panels(self, scope):
+        self.scopes.append(("alerts", scope))
+        return AlertPanels(
+            7, 3, 2, 1, {"high": 3, "low": 4}, {"Fan-in": 7},
+            [TopAlert("ALT-000123", "Individual 2", "Fan-in", "high", 90, 12_345)],
+        )
+
     def risk_trend(self, scope):
         self.scopes.append(("trend", scope))
         return [TrendPoint(date(2026, 1, 14), 100, 1, 1), TrendPoint(date(2026, 1, 15), 150, 2, 2)]
@@ -90,8 +98,9 @@ def use(fake_obj):
 
 
 class TestDashboard:
-    def test_default_is_today_with_previous_day(self, client, fake):
-        r = client.get("/v1/dashboard")
+    @pytest.mark.parametrize("path", ["/v1/dashboard", "/v1/analytics/dashboard"])
+    def test_default_is_today_with_previous_day(self, client, fake, path):
+        r = client.get(path)
         assert r.status_code == 200
         b = r.json()
         assert b["as_of"] == "2026-01-15"
@@ -115,7 +124,17 @@ class TestDashboard:
             "country": "US", "tx_count": 10, "volume_cents": 5000, "customers": 4,
             "high_risk_customers": 1, "high_risk_share": 0.25,
         }]  # fmt: skip
-        assert b["unavailable"] == list(ALERT_BACKED_PANELS)
+        assert b["flagged_transactions"] == 7
+        assert b["high_risk_alerts"] == 3
+        assert b["open_cases"] == 2
+        assert b["sla_breaches"] == 1
+        assert b["alert_severity"] == {"high": 3, "low": 4}
+        assert b["typology_breakdown"] == {"Fan-in": 7}
+        assert b["top_alerts"] == [{
+            "id": "ALT-000123", "customer_name": "Individual 2", "typology": "Fan-in",
+            "severity": "high", "score": 90, "amount_cents": 12_345,
+        }]
+        assert b["unavailable"] == ["false_positive_rate"]
 
     def test_scope_params(self, client, fake):
         r = client.get("/v1/dashboard", params={"range": "7d", "unit": "corporate", "country": "us"})
@@ -124,6 +143,7 @@ class TestDashboard:
             Period(date(2026, 1, 9), date(2026, 1, 16)), "corporate", "US"
         )
         assert r.json()["scope"]["unit"] == "corporate" and r.json()["scope"]["country"] == "US"
+        assert fake.scopes[-1] == ("alerts", fake.scopes[0][1])
 
     def test_explicit_dates(self, client, fake):
         r = client.get("/v1/dashboard", params={"start": "2025-12-01", "end": "2026-01-01"})
@@ -160,7 +180,7 @@ class TestDashboard:
 class TestPermissions:
     @pytest.mark.parametrize(
         "path",
-        ["/v1/dashboard", "/v1/analytics/risk-by-jurisdiction", "/v1/analytics/risk-trend",
+        ["/v1/dashboard", "/v1/analytics/dashboard", "/v1/analytics/risk-by-jurisdiction", "/v1/analytics/risk-trend",
          "/v1/scope-options", "/v1/search?q=1"],
     )  # fmt: skip
     def test_needs_ledger_read(self, sign_in, path):

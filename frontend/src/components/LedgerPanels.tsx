@@ -1,7 +1,3 @@
-// Overview and insight panels computed from the raw ledger (/v1/dashboard,
-// /v1/analytics/*). Alert-backed panels render NotAvailableCard instead of
-// numbers: there is no detector yet, and a made-up count would be worse than
-// an honest gap.
 import { ChevronRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import {
@@ -13,8 +9,8 @@ import {
 } from "../lib/analyticsApi";
 import { actionLabel, fetchAuditEvents, resultLabel } from "../lib/auditApi";
 import { formatDelta } from "../lib/format";
-import { formatCompactCents, utcParts } from "../lib/ledgerApi";
-import { auditPath, paths } from "../routes";
+import { formatCents, formatCompactCents, utcParts } from "../lib/ledgerApi";
+import { alertPath, auditPath, paths } from "../routes";
 import type { ScopeFilterOptions } from "./Header";
 import { ApiErrorNote } from "./LedgerParts";
 import { useLedgerMeta } from "./LedgerMeta";
@@ -71,16 +67,55 @@ export function PendingCard<T>({ title, load, what }: { title: string; load: Loa
 }
 
 /** A panel the API cannot fill until the detector exists. */
-export function NotAvailableCard({ title, sub, panels = [] }: { title: string; sub?: string; panels?: string[] }) {
+export function NotAvailableCard({ title, sub, panels = [], notice = DETECTOR_GAP }: {
+  title: string; sub?: string; panels?: string[]; notice?: string;
+}) {
   return (
     <div className="card not-available" role="region" aria-label={title}>
       <h2>{title}</h2>
       {sub && <p className="card-sub">{sub}</p>}
-      <Note tone="warn">{DETECTOR_GAP}</Note>
+      <Note tone="warn">{notice}</Note>
       {panels.length > 0 && (
         <p className="card-sub">Waiting on it: {panels.map((p) => PANEL_NAMES[p] ?? p).join(", ")}.</p>
       )}
     </div>
+  );
+}
+
+export function DashboardAlertPanel({ load, panel, title, children }: {
+  load: Load<DashboardOut>; panel: keyof DashboardOut; title: string; children: (d: DashboardOut) => React.ReactNode;
+}) {
+  if (load.status !== "ok") return <PendingCard title={title} load={load} what={title.toLowerCase()} />;
+  if (load.data.unavailable.includes(panel)) return <NotAvailableCard title={title} />;
+  return <>{children(load.data)}</>;
+}
+
+export function TopAlerts({ alerts }: { alerts: DashboardOut["top_alerts"] }) {
+  return (
+    <section className="card table-card" aria-label="Top alerts">
+      <div className="card-head">
+        <div><h2>Top alerts</h2><p className="card-sub">Highest-scoring open alerts</p></div>
+        <Link className="link" to={paths.alerts}>Review alert queue <ChevronRight size={13} /></Link>
+      </div>
+      <div className="table-scroll">
+        <table>
+          <thead><tr><th>Alert</th><th>Customer</th><th>Typology</th><th>Severity</th><th>Score</th><th>Amount</th></tr></thead>
+          <tbody>
+            {alerts.map((a) => (
+              <tr key={a.id}>
+                <td><Link className="link" to={alertPath(a.id)}>{a.id}</Link></td>
+                <td>{a.customer_name}</td>
+                <td>{a.typology}</td>
+                <td><span className={`sev ${a.severity}`}>{a.severity[0].toUpperCase() + a.severity.slice(1)}</span></td>
+                <td className="num">{a.score}</td>
+                <td className="num">{formatCents(a.amount_cents)}</td>
+              </tr>
+            ))}
+            {alerts.length === 0 && <tr><td colSpan={6} className="empty">No open alerts in the selected scope</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
 

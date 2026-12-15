@@ -1,5 +1,5 @@
 from contextlib import closing
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from uuid import uuid4
 
 import psycopg2
@@ -9,7 +9,9 @@ from psycopg2.extensions import make_dsn
 from psycopg2.extras import execute_values
 
 from vigilia.domain.alerts import AlertFilter, AlertPatch, Severity, Status, Typology
+from vigilia.domain.analytics import AlertPanels, AnalyticsScope, Period, TopAlert
 from vigilia.domain.audit import NewAuditEvent
+from vigilia.infra.db import PostgresLedgerAnalytics, PostgresLedgerReader
 from vigilia.infra.db.alerts_repo import PostgresAlertRepository, run_detection
 from vigilia.infra.db.audit_repo import PostgresAuditLog
 from vigilia.infra.db.config import database_url
@@ -155,3 +157,56 @@ def test_ledger_reset_and_migration_permissions(postgres_available):
         assert cur.fetchone() == (None, None)
         cur.execute("SELECT count(*) FROM permissions WHERE permission LIKE 'alerts:%'")
         assert cur.fetchone()[0] == 0
+
+
+def test_alert_panels_query(postgres_available):
+    url, _, _ = postgres_available
+    period = Period(date(2026, 1, 1), date(2026, 2, 1))
+    with closing(psycopg2.connect(url)) as conn, conn, conn.cursor() as cur:
+        cur.execute("""
+            INSERT INTO customers (customer_id, customer_type, business_unit, income_band,
+                                   onboard_date, home_branch, risk_tier)
+            VALUES (1, 'individual', 'retail', 'band_2', '2025-01-01', 1, 'low'),
+                   (2, 'corporate', 'commercial', 'band_2', '2025-01-01', 1, 'high');
+            INSERT INTO accounts (account_id, customer_id, is_internal, account_type, country)
+            VALUES (1, 1, true, 'checking', 'US'), (2, 1, true, 'savings', 'US'),
+                   (3, 2, true, 'checking', 'GB');
+            INSERT INTO alerts (fingerprint, rule, rule_name, typology, severity, score, status,
+                                customer_id, amount_cents, detected_at, due_at, narrative)
+            SELECT n, 'rule', 'Rule', typology, severity, score, status, customer_id, score * 100,
+                   detected_at::timestamptz, now() + due::interval, 'Evidence'
+            FROM (VALUES
+                ('1', 'Fan-in', 'high', 89, 'escalated', 1, '2026-01-01 00:00Z', '-1 hour'),
+                ('2', 'Structuring', 'critical', 100, 'closed', 1, '2026-01-03 00:00Z', '-1 hour'),
+                ('3', 'Fan-in', 'high', 90, 'new', 2, '2026-01-03 00:00Z', '1 hour'),
+                ('4', 'Fan-in', 'medium', 60, 'in_review', 1, '2026-01-04 00:00Z', '-1 hour'),
+                ('5', 'Structuring', 'low', 40, 'in_review', 1, '2026-01-05 00:00Z', '1 hour'),
+                ('6', 'Fan-in', 'high', 90, 'new', 2, '2026-01-03 00:00Z', '1 hour'),
+                ('7', 'Fan-in', 'high', 90, 'new', 2, '2026-01-02 00:00Z', '1 hour'),
+                ('8', 'Fan-in', 'critical', 100, 'escalated', 1, '2026-02-01 00:00Z', '-1 hour'),
+                ('9', 'Fan-in', 'critical', 100, 'escalated', 1, '2025-12-31 23:59Z', '-1 hour')
+            ) seed(n, typology, severity, score, status, customer_id, detected_at, due);
+            INSERT INTO alert_transactions (alert_id, tx_id, position)
+            VALUES (1, 10, 0), (1, 11, 1), (2, 12, 0), (3, 11, 0),
+                   (4, 10, 0), (5, 13, 0), (8, 99, 0), (9, 98, 0)
+        """)
+    reader = PostgresLedgerReader(url)
+    try:
+        repo = PostgresLedgerAnalytics(reader)
+        result = repo.alert_panels(AnalyticsScope(period))
+        assert result == AlertPanels(
+            4, 4, 1, 2, {"high": 4, "critical": 1, "medium": 1, "low": 1}, {"Fan-in": 5, "Structuring": 2},
+            [
+                TopAlert("ALT-000006", "Corporate 2", "Fan-in", "high", 90, 9000),
+                TopAlert("ALT-000003", "Corporate 2", "Fan-in", "high", 90, 9000),
+                TopAlert("ALT-000007", "Corporate 2", "Fan-in", "high", 90, 9000),
+                TopAlert("ALT-000001", "Individual 1", "Fan-in", "high", 89, 8900),
+                TopAlert("ALT-000004", "Individual 1", "Fan-in", "medium", 60, 6000),
+            ],
+        )
+        assert repo.alert_panels(AnalyticsScope(period, "individual", "US")) == repo.alert_panels(AnalyticsScope(period, "individual"))
+        assert repo.alert_panels(AnalyticsScope(period, country="US")).flagged_transactions == 4
+        assert repo.alert_panels(AnalyticsScope(period, country="GB")).high_risk_alerts == 3
+        assert repo.alert_panels(AnalyticsScope(period, "corporate", "US")) == AlertPanels(0, 0, 0, 0, {}, {}, [])
+    finally:
+        reader.close()

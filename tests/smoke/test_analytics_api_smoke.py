@@ -13,11 +13,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 from vigilia.api.main import app
-from vigilia.domain.analytics import Kpis, ScopeOptions, fill_days
+from vigilia.domain.analytics import AlertPanels, Kpis, ScopeOptions, fill_days
 from vigilia.infra.db import PostgresLedgerAnalytics, PostgresLedgerReader, get_ledger_analytics
 
 ENDPOINTS = [
     "/v1/dashboard",
+    "/v1/analytics/dashboard",
     "/v1/dashboard?range=7d&unit=corporate&country=US",
     "/v1/analytics/risk-by-jurisdiction?range=mtd",
     "/v1/analytics/risk-trend?range=7d",
@@ -38,6 +39,9 @@ class EmptyAnalytics:
 
     def jurisdictions(self, scope):
         return []
+
+    def alert_panels(self, scope):
+        return AlertPanels(0, 0, 0, 0, {}, {}, [])
 
     def risk_trend(self, scope):
         return fill_days([], scope.period)
@@ -63,7 +67,11 @@ def test_analytics_endpoints_answer(override):
     with TestClient(app) as client:
         for path in ENDPOINTS:
             assert client.get(path).status_code == 200, path
-        assert len(client.get("/v1/dashboard").json()["volume_by_hour"]) == 24
+        dashboard = client.get("/v1/analytics/dashboard").json()
+        assert len(dashboard["volume_by_hour"]) == 24
+        assert dashboard["flagged_transactions"] == 0
+        assert dashboard["alert_severity"] == dashboard["typology_breakdown"] == {}
+        assert dashboard["top_alerts"] == [] and dashboard["unavailable"] == ["false_positive_rate"]
 
 
 def test_postgres_down_is_503_not_500(override):

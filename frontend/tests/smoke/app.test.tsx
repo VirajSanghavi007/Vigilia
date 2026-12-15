@@ -15,7 +15,9 @@ describe("dashboard smoke", () => {
     // Default range is month to date: all 30 fake transactions, Jan 1 to Jan 30.
     expect((await screen.findAllByText("$46.5K")).length).toBeGreaterThan(0);
     expect(screen.getByText("Jan 1 to Jan 30, 2026")).toBeInTheDocument();
-    expect(screen.getAllByText(/Not available yet: needs the detector/).length).toBe(3);
+    expect(screen.getByRole("region", { name: "False-positive rate" })).toHaveTextContent("needs alert dispositions");
+    expect(screen.getAllByText(/Not available yet/)).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "ALT-000030" })).toHaveAttribute("href", "/alerts/ALT-000030");
     for (const title of [
       "Risk trend", "Transaction monitoring", "Alert severity",
       "Alert typology breakdown", "Geographic risk", "Recent activity", "Top alerts",
