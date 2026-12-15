@@ -266,7 +266,7 @@ try {
             Stop-WithError "Frontend process exited early with code $($frontendProc.ExitCode). Check logs at '$FrontendErrLog' and '$FrontendOutLog'."
         }
         try {
-            $feResp = Invoke-WebRequest -Uri "http://127.0.0.1:5173" -TimeoutSec 5
+            $feResp = Invoke-WebRequest -Uri "http://localhost:5173" -TimeoutSec 5
             if ($feResp.StatusCode -ge 200 -and $feResp.StatusCode -lt 500) {
                 $frontendReady = $true
                 break
@@ -279,7 +279,7 @@ try {
         Start-Sleep -Seconds 1
     }
     if (-not $frontendReady) {
-        Stop-WithError "Timed out after 60 s waiting for http://127.0.0.1:5173 to respond. Check logs at '$FrontendErrLog' and '$FrontendOutLog'."
+        Stop-WithError "Timed out after 60 s waiting for http://localhost:5173 to respond. Check logs at '$FrontendErrLog' and '$FrontendOutLog'."
     }
 
     Write-Host ""
