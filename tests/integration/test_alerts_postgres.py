@@ -174,7 +174,7 @@ def test_alert_panels_query(postgres_available):
             INSERT INTO alerts (fingerprint, rule, rule_name, typology, severity, score, status,
                                 customer_id, amount_cents, detected_at, due_at, narrative)
             SELECT n, 'rule', 'Rule', typology, severity, score, status, customer_id, score * 100,
-                   detected_at::timestamptz, now() + due::interval, 'Evidence'
+                   detected_at::timestamptz, '2026-02-01 00:00Z'::timestamptz + due::interval, 'Evidence'
             FROM (VALUES
                 ('1', 'Fan-in', 'high', 89, 'escalated', 1, '2026-01-01 00:00Z', '-1 hour'),
                 ('2', 'Structuring', 'critical', 100, 'closed', 1, '2026-01-03 00:00Z', '-1 hour'),

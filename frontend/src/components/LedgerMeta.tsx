@@ -4,6 +4,7 @@
 // in their request key, so bumping it reloads them all at once.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { fetchScopeOptions, refreshedAgo, type ScopeOptionsOut } from "../lib/analyticsApi";
+import { ledgerClock } from "../lib/alertsApi";
 import { useApi, type Load } from "./useLedger";
 
 type Value = {
@@ -25,6 +26,11 @@ export function LedgerMetaProvider({ children }: { children: ReactNode }) {
 
 /** Null outside the provider (a component rendered on its own in a test). */
 export const useLedgerMeta = () => useContext(Ctx);
+
+export function useLedgerNow(): number {
+  const meta = useContext(Ctx);
+  return ledgerClock(meta?.options.status === "ok" ? meta.options.data.as_of : null);
+}
 
 /** "N min ago" for `since`, re-rendered every 30 s so it keeps counting. */
 export function useAgo(since: number, everyMs = 30_000): string {

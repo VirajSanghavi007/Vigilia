@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  alertDeadline, canUseDemoAlerts, fetchAlert, fetchAlertRegister, fetchAlerts, fetchAlertSummary, isApiAlertId,
+  alertDeadline, canUseDemoAlerts, ledgerClock, fetchAlert, fetchAlertRegister, fetchAlerts, fetchAlertSummary, isApiAlertId,
   patchAlert, relativeDetection, toCase, toQueueAlert, type AlertOut,
 } from "../../src/lib/alertsApi";
 import { LedgerApiError } from "../../src/lib/ledgerApi";
@@ -10,6 +10,18 @@ import { installFakeAlertsApi, makeAlert } from "../fakeAlertsApi";
 afterEach(() => vi.unstubAllGlobals());
 
 const now = Date.parse("2026-03-07T09:00:00Z");
+
+describe("ledgerClock", () => {
+  it("is the end of the ledger's last day, in UTC", () => {
+    expect(ledgerClock("2026-01-01", 0)).toBe(Date.parse("2026-01-02T00:00:00Z"));
+  });
+
+  it("falls back to the given time when there is no usable as-of date", () => {
+    expect(ledgerClock(null, 42)).toBe(42);
+    expect(ledgerClock(undefined, 42)).toBe(42);
+    expect(ledgerClock("not a date", 42)).toBe(42);
+  });
+});
 
 describe("alert mappings", () => {
   it("maps customer, severity, money, status, timestamps and assignment into the queue", () => {

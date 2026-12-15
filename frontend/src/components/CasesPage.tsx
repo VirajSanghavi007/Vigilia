@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useExport } from "./Notice";
+import { useLedgerNow } from "./LedgerMeta";
 import {
   AlarmClock, AlertTriangle, ArrowDownUp, ArrowRight, ArrowUpRight, Briefcase, CalendarClock, Download, FileCheck2,
   Link2, NotebookPen, Plus, Search, SlidersHorizontal, UserMinus, UserPlus,
@@ -38,7 +39,7 @@ export function CasesPage({ data, header }: {
   const session = useSession();
   const { scope } = useScope();
   const demo = load.status === "loading" || (load.status === "error" && canUseDemoAlerts(load.error));
-  const now = Date.now();
+  const now = useLedgerNow();
   const live = load.status === "ok" ? load.data.map((alert) => edits.updated[alert.id] ?? alert).filter((a) => a.status === "escalated") : [];
   const oldest = live.reduce((due, a) => Math.min(due, Date.parse(a.due_at)), Infinity);
   const view: Cases = demo ? { ...data, cases: data.cases.filter((c) => inScope(scopeOfCase(c), scope)) } : {

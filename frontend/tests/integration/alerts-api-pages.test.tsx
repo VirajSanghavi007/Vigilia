@@ -13,6 +13,16 @@ function open(path: string) {
   return render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>);
 }
 
+describe("SLA clock", () => {
+  it("measures deadlines from the ledger's last day, not the wall clock", async () => {
+    installFakeAlertsApi([makeAlert()], "2026-03-06");
+    open("/alerts");
+    const row = (await screen.findByText("Acme Trading LLC")).closest("tr")!;
+    expect(await within(row).findByText("Due in 10h 22m")).toBeInTheDocument();
+    expect(within(row).queryByText(/Breached by/)).not.toBeInTheDocument();
+  });
+});
+
 describe("alert queue and cases API", () => {
   it("loads the live queue, maps the row, then reflects assignment, escalation and closure", async () => {
     const api = installFakeAlertsApi();

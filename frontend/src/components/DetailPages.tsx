@@ -14,6 +14,7 @@ import { alertPath, auditPath, casePath, paths, recordPath, rulePath } from "../
 import { useSession } from "../lib/session";
 import { ApiErrorNote } from "./LedgerParts";
 import { useApi } from "./useLedger";
+import { useLedgerNow } from "./LedgerMeta";
 import { Header } from "./Header";
 import { Facts, Note } from "./OpsParts";
 import { AlertLoadNotice, AlertNote, Assignee, SeverityPill, StatusPill, useAlertEdits } from "./QueueParts";
@@ -185,8 +186,9 @@ function LiveAlertRecord({ detail, caseView }: { detail: AlertDetail; caseView: 
   const edits = useAlertEdits();
   const session = useSession();
   const navigate = useNavigate();
-  const a = toQueueAlert(edits.updated[detail.id] ?? detail);
-  const c = toCase(edits.updated[detail.id] ?? detail);
+  const now = useLedgerNow();
+  const a = toQueueAlert(edits.updated[detail.id] ?? detail, now);
+  const c = toCase(edits.updated[detail.id] ?? detail, now);
   if (caseView && !c) return <NotFound noun="Case" id={a.id} back={casesBack} refreshedMinsAgo={0} />;
   const username = session.status === "signed-in" ? session.me.username : null;
   const actions = (

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useExport } from "./Notice";
+import { useLedgerNow } from "./LedgerMeta";
 import {
   AlertTriangle, ArrowDownUp, ArrowUpRight, Briefcase, CheckCircle2, Clock, Download, Inbox, ListChecks,
   Search, SlidersHorizontal, UserMinus, UserPlus,
@@ -32,7 +33,7 @@ export function AlertQueuePage({ data, cases, header }: {
   const session = useSession();
   const { scope } = useScope();
   const demo = load.status === "loading" || (load.status === "error" && canUseDemoAlerts(load.error));
-  const now = Date.now();
+  const now = useLedgerNow();
   const live = load.status === "ok" ? load.data.map((alert) => edits.updated[alert.id] ?? alert) : [];
   const currentUser = demo ? data.currentUser : session.status === "signed-in" ? session.me.username : "";
   const alerts = demo ? data.alerts.filter((a) => inScope(scopeOfQueueAlert(a), scope)) : live.map((a) => toQueueAlert(a, now));

@@ -105,6 +105,11 @@ function duration(ms: number): string {
   return `${Math.max(1, Math.floor(ms / MINUTE))}m`;
 }
 
+export function ledgerClock(asOf: string | null | undefined, fallback: number = Date.now()): number {
+  const start = asOf ? Date.parse(`${asOf}T00:00:00Z`) : Number.NaN;
+  return Number.isFinite(start) ? start + DAY : fallback;
+}
+
 export function relativeDetection(iso: string, now = Date.now()): string {
   const age = now - Date.parse(iso);
   if (Math.abs(age) < MINUTE) return "Just now";

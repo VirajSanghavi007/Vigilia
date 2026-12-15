@@ -69,7 +69,7 @@ SELECT
      FROM alert_transactions evidence JOIN scoped a ON a.id = evidence.alert_id),
     count(*) FILTER (WHERE status <> 'closed' AND severity IN ('critical', 'high')),
     count(*) FILTER (WHERE status = 'escalated'),
-    count(*) FILTER (WHERE status <> 'closed' AND due_at < now()),
+    count(*) FILTER (WHERE status <> 'closed' AND due_at < %s),
     coalesce((SELECT json_object_agg(severity, n) FROM (
         SELECT severity, count(*) AS n FROM scoped GROUP BY severity
     ) counts), '{}'),
@@ -160,6 +160,7 @@ class PostgresLedgerAnalytics:
                        || ' ' || a.customer_id AS customer_name
             FROM alerts a LEFT JOIN customers c ON c.customer_id = a.customer_id
             WHERE """ + where + ") " + _ALERT_PANELS
+        params.append(utc_midnight(scope.period.end))
         flagged, high_risk, cases, breaches, severity, typologies, ranked = self._all(sql, params)[0]
         return AlertPanels(
             flagged, high_risk, cases, breaches, severity, typologies,

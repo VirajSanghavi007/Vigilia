@@ -111,15 +111,15 @@ class TestRepo:
         sql, params = cursor.executed[0]
         assert "a.detected_at >= %s AND a.detected_at < %s" in sql
         assert "c.customer_type = %s" in sql and "acc.country = %s" in sql
-        assert "due_at < now()" in sql
-        assert params == (utc_midnight(P.start), utc_midnight(P.end), "individual", "US")
+        assert "due_at < %s" in sql and "now()" not in sql
+        assert params == (utc_midnight(P.start), utc_midnight(P.end), "individual", "US", utc_midnight(P.end))
 
     def test_alert_panels_without_filters_or_matches(self):
         analytics, cursor = repo([(0, 0, 0, 0, {}, {}, [])])
         assert analytics.alert_panels(AnalyticsScope(P)) == AlertPanels(0, 0, 0, 0, {}, {}, [])
         sql, params = cursor.executed[0]
         assert "c.customer_type = %s" not in sql and "acc.country = %s" not in sql
-        assert params == (utc_midnight(P.start), utc_midnight(P.end))
+        assert params == (utc_midnight(P.start), utc_midnight(P.end), utc_midnight(P.end))
 
     def test_last_day(self):
         a, cur = repo([(date(2026, 1, 1),)])

@@ -21,7 +21,7 @@ function counts(values: string[]) {
   return tally;
 }
 
-export function installFakeAlertsApi(seed: AlertOut[] = [makeAlert()]) {
+export function installFakeAlertsApi(seed: AlertOut[] = [makeAlert()], asOf?: string) {
   const rows = new Map(seed.map((alert) => [alert.id, alert]));
   const calls: Call[] = [];
   const fail = new Map<string, number>();
@@ -36,6 +36,7 @@ export function installFakeAlertsApi(seed: AlertOut[] = [makeAlert()]) {
     if (failure) return respond({ detail: `Test failure (${failure})` }, failure);
 
     const values = [...rows.values()];
+    if (url.pathname === "/v1/scope-options" && asOf) return respond({ as_of: asOf, countries: [], units: [] });
     if (url.pathname === "/v1/alerts/summary") {
       return respond({
         total: rows.size, by_status: counts(values.map((a) => a.status)),

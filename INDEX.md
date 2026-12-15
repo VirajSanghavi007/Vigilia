@@ -30,7 +30,7 @@ scripts -> ml  (3)
 ### frontend/src/components
 
 - `frontend/src/components/AlertQueuePage.tsx`: Renders the alert queue page with filtering, tabs, and bulk actions.
-  - uses: `frontend/src/components/Header.tsx`, `frontend/src/components/Notice.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/components/ScopeContext.tsx`, `frontend/src/components/useLedger.ts`, `frontend/src/data/types.ts`, `frontend/src/lib/alerts.ts`, `frontend/src/lib/alertsApi.ts`, `frontend/src/lib/format.ts`, `frontend/src/lib/queue.ts`, `frontend/src/lib/scope.ts`, `frontend/src/lib/session.ts`, `frontend/src/routes.ts`
+  - uses: `frontend/src/components/Header.tsx`, `frontend/src/components/LedgerMeta.tsx`, `frontend/src/components/Notice.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/components/ScopeContext.tsx`, `frontend/src/components/useLedger.ts`, `frontend/src/data/types.ts`, `frontend/src/lib/alerts.ts`, `frontend/src/lib/alertsApi.ts`, `frontend/src/lib/format.ts`, `frontend/src/lib/queue.ts`, `frontend/src/lib/scope.ts`, `frontend/src/lib/session.ts`, `frontend/src/routes.ts`
   - used by: `frontend/src/App.tsx`
 - `frontend/src/components/AlertsTable.tsx`: Renders a paginated table of recent alerts filtered by workspace scope.
   - uses: `frontend/src/components/Notice.tsx`, `frontend/src/components/ScopeContext.tsx`, `frontend/src/data/types.ts`, `frontend/src/lib/alerts.ts`, `frontend/src/lib/format.ts`, `frontend/src/lib/scope.ts`, `frontend/src/routes.ts`
@@ -38,7 +38,7 @@ scripts -> ml  (3)
   - uses: `frontend/src/components/LedgerParts.tsx`, `frontend/src/components/OpsParts.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/components/useLedger.ts`, `frontend/src/lib/auditApi.ts`, `frontend/src/lib/ledgerApi.ts`, `frontend/src/routes.ts`
   - used by: `frontend/src/App.tsx`
 - `frontend/src/components/CasesPage.tsx`: Renders the escalated cases queue with filtering, tabs, and workload stats.
-  - uses: `frontend/src/components/Header.tsx`, `frontend/src/components/Notice.tsx`, `frontend/src/components/OpsParts.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/components/ScopeContext.tsx`, `frontend/src/components/useLedger.ts`, `frontend/src/data/types.ts`, `frontend/src/lib/alerts.ts`, `frontend/src/lib/alertsApi.ts`, `frontend/src/lib/queue.ts`, `frontend/src/lib/scope.ts`, `frontend/src/lib/session.ts`, `frontend/src/routes.ts`
+  - uses: `frontend/src/components/Header.tsx`, `frontend/src/components/LedgerMeta.tsx`, `frontend/src/components/Notice.tsx`, `frontend/src/components/OpsParts.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/components/ScopeContext.tsx`, `frontend/src/components/useLedger.ts`, `frontend/src/data/types.ts`, `frontend/src/lib/alerts.ts`, `frontend/src/lib/alertsApi.ts`, `frontend/src/lib/queue.ts`, `frontend/src/lib/scope.ts`, `frontend/src/lib/session.ts`, `frontend/src/routes.ts`
   - used by: `frontend/src/App.tsx`
 - `frontend/src/components/Charts.tsx`: Renders dashboard risk trend and monitoring charts using Recharts.
   - uses: `frontend/src/data/types.ts`, `frontend/src/lib/analyticsApi.ts`, `frontend/src/lib/format.ts`, `frontend/src/routes.ts`
@@ -47,7 +47,7 @@ scripts -> ml  (3)
   - uses: `frontend/src/components/LedgerParts.tsx`, `frontend/src/components/OpsParts.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/components/useLedger.ts`, `frontend/src/lib/ledgerApi.ts`, `frontend/src/routes.ts`
   - used by: `frontend/src/App.tsx`
 - `frontend/src/components/DetailPages.tsx`: Renders detail views for alerts, cases, audit events, reports, and rules.
-  - uses: `frontend/src/components/Header.tsx`, `frontend/src/components/LedgerParts.tsx`, `frontend/src/components/OpsParts.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/components/useLedger.ts`, `frontend/src/data/ops.ts`, `frontend/src/data/queue.ts`, `frontend/src/data/types.ts`, `frontend/src/lib/alertsApi.ts`, `frontend/src/lib/auditApi.ts`, `frontend/src/lib/ledgerApi.ts`, `frontend/src/lib/ops.ts`, `frontend/src/lib/queue.ts`, `frontend/src/lib/records.ts`, `frontend/src/lib/session.ts`, `frontend/src/routes.ts`
+  - uses: `frontend/src/components/Header.tsx`, `frontend/src/components/LedgerMeta.tsx`, `frontend/src/components/LedgerParts.tsx`, `frontend/src/components/OpsParts.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/components/useLedger.ts`, `frontend/src/data/ops.ts`, `frontend/src/data/queue.ts`, `frontend/src/data/types.ts`, `frontend/src/lib/alertsApi.ts`, `frontend/src/lib/auditApi.ts`, `frontend/src/lib/ledgerApi.ts`, `frontend/src/lib/ops.ts`, `frontend/src/lib/queue.ts`, `frontend/src/lib/records.ts`, `frontend/src/lib/session.ts`, `frontend/src/routes.ts`
   - used by: `frontend/src/App.tsx`
 - `frontend/src/components/GraphExplorerPage.tsx`: Provides an interactive Cypher and natural-language transaction graph explorer.
   - uses: `frontend/src/lib/forceLayout.ts`, `frontend/src/lib/graphApi.ts`
@@ -71,8 +71,8 @@ scripts -> ml  (3)
   - uses: `frontend/src/components/Logo.tsx`, `frontend/src/components/TransactionGraph.tsx`, `frontend/src/routes.ts`
   - used by: `frontend/src/App.tsx`
 - `frontend/src/components/LedgerMeta.tsx`: Shows ledger metadata such as data range and refresh time on ledger-backed pages.
-  - uses: `frontend/src/components/useLedger.ts`, `frontend/src/lib/analyticsApi.ts`
-  - used by: `frontend/src/App.tsx`, `frontend/src/components/Header.tsx`, `frontend/src/components/LedgerPanels.tsx`
+  - uses: `frontend/src/components/useLedger.ts`, `frontend/src/lib/alertsApi.ts`, `frontend/src/lib/analyticsApi.ts`
+  - used by: `frontend/src/App.tsx`, `frontend/src/components/AlertQueuePage.tsx`, `frontend/src/components/CasesPage.tsx`, `frontend/src/components/DetailPages.tsx`, `frontend/src/components/Header.tsx`, `frontend/src/components/LedgerPanels.tsx`
 - `frontend/src/components/LedgerPanels.tsx`: Overview and insight panels and hooks that load dashboard and risk-trend data from the analytics API.
   - uses: `frontend/src/components/Header.tsx`, `frontend/src/components/LedgerMeta.tsx`, `frontend/src/components/LedgerParts.tsx`, `frontend/src/components/OpsParts.tsx`, `frontend/src/components/ScopeContext.tsx`, `frontend/src/components/useLedger.ts`, `frontend/src/lib/analyticsApi.ts`, `frontend/src/lib/auditApi.ts`, `frontend/src/lib/format.ts`, `frontend/src/lib/ledgerApi.ts`, `frontend/src/routes.ts`
   - used by: `frontend/src/App.tsx`, `frontend/src/components/InsightPages.tsx`, `frontend/src/components/Kpis.tsx`
@@ -155,7 +155,7 @@ scripts -> ml  (3)
   - used by: `frontend/src/components/AlertQueuePage.tsx`, `frontend/src/components/AlertsTable.tsx`, `frontend/src/components/CasesPage.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/components/useTable.ts`
 - `frontend/src/lib/alertsApi.ts`: Defines TypeScript types and API helpers for alert endpoints.
   - uses: `frontend/src/data/types.ts`, `frontend/src/lib/ledgerApi.ts`
-  - used by: `frontend/src/components/AlertQueuePage.tsx`, `frontend/src/components/CasesPage.tsx`, `frontend/src/components/DetailPages.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/lib/analyticsApi.ts`
+  - used by: `frontend/src/components/AlertQueuePage.tsx`, `frontend/src/components/CasesPage.tsx`, `frontend/src/components/DetailPages.tsx`, `frontend/src/components/LedgerMeta.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/lib/analyticsApi.ts`
 - `frontend/src/lib/analyticsApi.ts`: Typed client for the /v1/analytics dashboard, risk trend, jurisdiction and search endpoints.
   - uses: `frontend/src/data/types.ts`, `frontend/src/lib/alertsApi.ts`, `frontend/src/lib/ledgerApi.ts`, `frontend/src/lib/scope.ts`
   - used by: `frontend/src/App.tsx`, `frontend/src/components/Charts.tsx`, `frontend/src/components/Header.tsx`, `frontend/src/components/InsightPages.tsx`, `frontend/src/components/LedgerMeta.tsx`, `frontend/src/components/LedgerPanels.tsx`
