@@ -98,7 +98,6 @@ describe("overview from the ledger", () => {
     expect((await screen.findAllByText(/Ledger database unavailable/)).length).toBeGreaterThan(0);
     expect(screen.queryByText("$46.5K")).not.toBeInTheDocument();
     expect(await screen.findByText(/Ledger unavailable/)).toBeInTheDocument();
-    // Panels fed by the dashboard keep their titles and say why they are empty.
     for (const name of ["Transaction monitoring", "Geographic risk"]) {
       const panel = await screen.findByRole("region", { name });
       expect(within(panel).getByText(/Ledger database unavailable/)).toBeInTheDocument();

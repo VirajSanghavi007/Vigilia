@@ -164,8 +164,6 @@ class TestPermissions:
          "/v1/scope-options", "/v1/search?q=1"],
     )  # fmt: skip
     def test_needs_ledger_read(self, sign_in, path):
-        # The 403 is audited: keep that write in memory, never on whatever
-        # Postgres happens to be running (a real one made this flaky).
         audit = FakeAuditLog()
         f = use(FakeAnalytics())
         app.dependency_overrides[get_audit_log] = lambda: audit
