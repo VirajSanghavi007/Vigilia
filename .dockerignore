@@ -7,6 +7,11 @@ __pycache__
 *.pyc
 data
 docs
+frontend
 tests
 .claude
-docker-compose.yml
+.env
+.env.*
+BRIEF.md
+docker-compose*.yml
+wheels
