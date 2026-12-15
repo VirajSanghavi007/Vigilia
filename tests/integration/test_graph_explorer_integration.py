@@ -16,8 +16,11 @@ import uuid
 
 import pytest
 from fastapi.testclient import TestClient
+from tests.conftest import make_principal
 
 from vigilia.api.main import app
+from vigilia.api.v1.security import current_principal
+from vigilia.domain.auth import GRAPH_READ
 from vigilia.domain.graph.query import ask_graph
 from vigilia.infra.graph import get_graph_query_store
 from vigilia.infra.graph.memgraph_client import MemgraphStore
@@ -91,6 +94,7 @@ def test_path_query_returns_drawable_graph(seeded):
 def test_api_query_endpoint_against_real_memgraph(seeded):
     prefix, reader = seeded
     app.dependency_overrides[get_graph_query_store] = lambda: reader
+    app.dependency_overrides[current_principal] = lambda: make_principal(GRAPH_READ)
     try:
         resp = TestClient(app).post(
             "/v1/graph/query",

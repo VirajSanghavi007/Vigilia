@@ -7,8 +7,11 @@ being unreachable locally is almost always a forgotten `docker compose up`.
 
 import pytest
 from fastapi.testclient import TestClient
+from tests.conftest import make_principal
 
 from vigilia.api.main import app
+from vigilia.api.v1.security import current_principal
+from vigilia.domain.auth import INGEST_WRITE
 from vigilia.infra.graph import get_graph_store
 from vigilia.infra.graph.memgraph_client import MemgraphStore
 
@@ -42,6 +45,7 @@ def client(memgraph_available):
         session.run("MATCH (t:Transaction) DETACH DELETE t")
 
     app.dependency_overrides[get_graph_store] = lambda: store
+    app.dependency_overrides[current_principal] = lambda: make_principal(INGEST_WRITE)
     yield TestClient(app)
     app.dependency_overrides.clear()
 

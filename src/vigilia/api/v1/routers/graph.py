@@ -17,6 +17,8 @@ from dataclasses import asdict
 from fastapi import APIRouter, Depends, HTTPException
 
 from vigilia.api.v1.schemas.graph import AskIn, QueryIn, QueryOut, SchemaOut
+from vigilia.api.v1.security import require_permission
+from vigilia.domain.auth import GRAPH_READ
 from vigilia.domain.graph.query import (
     CypherGenerator,
     CypherRejected,
@@ -32,7 +34,7 @@ from vigilia.domain.graph.query import (
 from vigilia.infra.graph import get_graph_query_store
 from vigilia.infra.llm import get_cypher_generator
 
-router = APIRouter(prefix="/v1/graph", tags=["graph"])
+router = APIRouter(prefix="/v1/graph", tags=["graph"], dependencies=[Depends(require_permission(GRAPH_READ))])
 
 _STATUS: dict[type[Exception], int] = {
     CypherRejected: 400,

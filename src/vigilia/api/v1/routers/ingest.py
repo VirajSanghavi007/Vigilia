@@ -25,10 +25,12 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends
 
 from vigilia.api.v1.schemas.ingest import EdgeBatchIn, EdgeIn, TransactionBatchIn, TransactionIn
+from vigilia.api.v1.security import require_permission
+from vigilia.domain.auth import INGEST_WRITE
 from vigilia.domain.graph.store import GraphStore
 from vigilia.infra.graph import get_graph_store
 
-router = APIRouter(prefix="/v1/ingest", tags=["ingest"])
+router = APIRouter(prefix="/v1/ingest", tags=["ingest"], dependencies=[Depends(require_permission(INGEST_WRITE))])
 
 
 @router.post("/transaction")

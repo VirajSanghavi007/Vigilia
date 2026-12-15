@@ -59,17 +59,20 @@ def auth_api():
     from vigilia.api.main import app
     from vigilia.api.v1.security import get_now
     from vigilia.infra.db import get_audit_log, get_auth_store
+    from vigilia.infra.login_attempts import InMemoryLoginAttempts, get_login_attempts
     from vigilia.infra.passwords import get_password_hasher
 
     audit = FakeAuditLog()
     store = FakeAuthStore(audit)
     hasher = FakeHasher()
     clock = Clock()
+    attempts = InMemoryLoginAttempts()
     overrides = {
         get_auth_store: lambda: store,
         get_audit_log: lambda: audit,
         get_password_hasher: lambda: hasher,
         get_now: lambda: clock.now,
+        get_login_attempts: lambda: attempts,
     }
     app.dependency_overrides.update(overrides)
     # https: the session cookie is Secure, and a client only returns it over TLS.

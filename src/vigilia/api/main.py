@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from fastapi import FastAPI
 
+from vigilia.api.middleware import SecurityHeadersMiddleware
 from vigilia.api.v1.routers.audit import router as audit_router
 from vigilia.api.v1.routers.auth import router as auth_router
 from vigilia.api.v1.routers.graph import router as graph_router
@@ -21,6 +22,7 @@ from vigilia.shared.logging import get_logger
 logger = get_logger(__name__)
 
 app = FastAPI(title="Vigilia")
+app.add_middleware(SecurityHeadersMiddleware)
 app.include_router(ingest_router)
 app.include_router(graph_router)
 app.include_router(ledger_router)

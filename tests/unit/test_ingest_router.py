@@ -2,8 +2,11 @@
 dependency_overrides, no real Memgraph needed."""
 
 from fastapi.testclient import TestClient
+from tests.conftest import make_principal
 
 from vigilia.api.main import app
+from vigilia.api.v1.security import current_principal
+from vigilia.domain.auth import INGEST_WRITE
 from vigilia.infra.graph import get_graph_store
 
 
@@ -33,6 +36,7 @@ class FakeGraphStore:
 def _client_with_fake_store():
     fake = FakeGraphStore()
     app.dependency_overrides[get_graph_store] = lambda: fake
+    app.dependency_overrides[current_principal] = lambda: make_principal(INGEST_WRITE)
     client = TestClient(app)
     return client, fake
 

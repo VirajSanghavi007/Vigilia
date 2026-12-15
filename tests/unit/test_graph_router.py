@@ -3,8 +3,11 @@ dependency_overrides, no Memgraph or Claude."""
 
 import pytest
 from fastapi.testclient import TestClient
+from tests.conftest import make_principal
 
 from vigilia.api.main import app
+from vigilia.api.v1.security import current_principal
+from vigilia.domain.auth import GRAPH_READ
 from vigilia.domain.graph.query import (
     GeneratedQuery,
     GeneratorRefused,
@@ -63,6 +66,7 @@ def client():
     store, gen = FakeStore(), FakeGenerator()
     app.dependency_overrides[get_graph_query_store] = lambda: store
     app.dependency_overrides[get_cypher_generator] = lambda: gen
+    app.dependency_overrides[current_principal] = lambda: make_principal(GRAPH_READ)
     try:
         yield TestClient(app), store, gen
     finally:
