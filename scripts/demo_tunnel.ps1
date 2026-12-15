@@ -14,17 +14,20 @@ if (-not (Test-Path -LiteralPath $Cloudflared)) {
     Write-Host "ERROR: cloudflared not found at '$Cloudflared'. Install it with 'winget install Cloudflare.cloudflared' or pass -Cloudflared." -ForegroundColor Red
     exit 1
 }
-if (-not (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue)) {
+$listeners = @(Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue)
+if ($listeners.Count -eq 0) {
     Write-Host "ERROR: nothing is listening on port $Port. Run scripts/demo_up.ps1 first." -ForegroundColor Red
     exit 1
 }
+$addresses = $listeners.LocalAddress
+$origin = if ($addresses -contains "127.0.0.1" -or $addresses -contains "0.0.0.0") { "http://127.0.0.1:$Port" } else { "http://[::1]:$Port" }
 
 New-Item -ItemType Directory -Path $LogsDir -Force | Out-Null
 if (Test-Path -LiteralPath $TunnelLog) { Remove-Item -LiteralPath $TunnelLog -Force }
 
-Write-Host "Starting a Cloudflare quick tunnel to http://localhost:$Port ..." -ForegroundColor Cyan
+Write-Host "Starting a Cloudflare quick tunnel to $origin ..." -ForegroundColor Cyan
 $proc = Start-Process -FilePath $Cloudflared `
-    -ArgumentList @("tunnel", "--no-autoupdate", "--url", "http://localhost:$Port", "--logfile", $TunnelLog) `
+    -ArgumentList @("tunnel", "--no-autoupdate", "--protocol", "http2", "--url", $origin, "--logfile", $TunnelLog) `
     -WindowStyle Hidden -PassThru
 Add-Content -LiteralPath $PidsFile -Value "tunnel $($proc.Id)"
 
