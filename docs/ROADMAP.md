@@ -51,6 +51,21 @@ What exists today: `/health`, `/v1/ingest/{transaction,edge}[/batch]` (writes to
 
    OIDC is available when `VIGILIA_OIDC_ISSUER`, `VIGILIA_OIDC_AUTHORIZATION_URL`, `VIGILIA_OIDC_TOKEN_URL`, `VIGILIA_OIDC_JWKS_URL`, `VIGILIA_OIDC_CLIENT_ID`, `VIGILIA_OIDC_CLIENT_SECRET` and `VIGILIA_OIDC_REDIRECT_URI` are all configured. Use a trusted tenant's HTTPS endpoints, an RS256 ID token with a key ID, `client_secret_basic`, and the exact same-origin callback URL ending in `/v1/auth/oidc/callback`. The first sign-in links only a uniquely matched, verified email on an existing enabled local user. Later sign-ins use the stored issuer and subject. Verify the provider's control over the email namespace and use individually assigned local email addresses. Local enrolment and role requirements also apply to SSO.
 
+   **Run the Dex SSO integration test**
+
+   ```sh
+   docker compose --profile test up -d --wait postgres dex-test
+   curl -fsS --retry 10 --retry-all-errors --retry-delay 1 http://127.0.0.1:5556/dex/.well-known/openid-configuration
+   uv run --no-sync pytest -n 20 tests/integration/test_sso_dex_integration.py -v
+   docker compose --profile test stop dex-test
+   ```
+
+   The test uses `DEX_TEST_ISSUER` when set and defaults to `http://127.0.0.1:5556/dex`. A different Dex instance needs the same static user, client and registered `https://testserver/v1/auth/oidc/callback`. The test drives Dex over HTTP and calls Vigilia through FastAPI's HTTPS test client. It creates and drops a separate database per password case. Use the local Compose Postgres instance or set `DATABASE_URL` to a dedicated test instance with permission to create databases.
+
+   **Configure Google or Okta**
+
+   Register a web application for Authorization Code with the exact public HTTPS callback ending in `/v1/auth/oidc/callback`. Use the provider-issued client ID for `VIGILIA_OIDC_CLIENT_ID`, inject its secret into `VIGILIA_OIDC_CLIENT_SECRET` from the deployment secret store, and set `VIGILIA_OIDC_REDIRECT_URI` to that registered callback. Use `https://accounts.google.com` as the Google issuer. For Okta, use the issuer of the authorization server assigned to the app, either the org's HTTPS URL or its custom authorization-server URL. Copy `issuer`, `authorization_endpoint`, `token_endpoint`, and `jwks_uri` from that issuer's `/.well-known/openid-configuration` document into the corresponding Vigilia environment settings above. [Google OIDC documentation](https://developers.google.com/identity/openid-connect/openid-connect) [Okta authorization servers](https://developer.okta.com/docs/concepts/auth-servers/)
+
    **Threat notes**
 
    - Phishing. TOTP and recovery codes can be relayed or stolen. Use HTTPS, protect recovery codes as credentials and plan phishing-resistant MFA for privileged roles. [RFC 6238](https://www.rfc-editor.org/rfc/rfc6238.html)

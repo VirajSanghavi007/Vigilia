@@ -1111,6 +1111,23 @@ collection reclaimed most of that allocation in the measured slice, so
 full-window peak memory remains unverified. Use the sample to size a
 dedicated trial before enabling the full sync on the laptop.
 
+### Full 90-day window run (2026-12-15)
+
+Run against the demo Memgraph with a memory guard that would have stopped the
+sync below 1.5 GiB free RAM (it never triggered):
+
+| Measure | Value |
+|---|---|
+| Transfers synced (UTC window 2025-10-04 to 2026-01-02) | 1,094,911 |
+| Evicted | 0 |
+| Wall time | 130 s (inside the 1.7 to 3.1 minute projection) |
+| Lowest free laptop RAM during the run | 2.74 GiB |
+| Graph after sync | 67,531 nodes, 1,110,137 relationships |
+| Memgraph container memory after sync | 1,013 MiB (docker stats) |
+
+The 12 GiB worst case above did not happen: garbage collection kept pace
+across the whole window, as it did in the sample.
+
 ## Sources (Memgraph official documentation, unless noted)
 
 - [Import best practices](https://memgraph.com/docs/data-migration/best-practices) — batch size guidance (10K–100K elements), pre-import indexing

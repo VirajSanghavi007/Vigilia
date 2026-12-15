@@ -114,6 +114,8 @@ tests/unit/test_totp.py	Checks TOTP against RFC vectors, the accepted clock wind
 tests/unit/test_oidc.py	Checks OIDC configuration, PKCE and signed ID token validation.
 tests/smoke/test_mfa_sso_smoke.py	Exercises enrolment, sign-in and SSO through application routes and cookies.
 tests/integration/test_mfa_sso_postgres.py	Verifies authentication migration, factor replay and OIDC linking in isolated Postgres schemas.
+deploy/dex/config.yaml	Configures the local Dex issuer, test OIDC client and bcrypt-backed user for the Compose test service.
+tests/integration/test_sso_dex_integration.py	Verifies Dex password login and Vigilia session creation through OIDC in disposable Postgres databases.
 docs/GNN.md	Documents causal transaction graphs, masked-feature pretraining and the temporal benchmark.
 src/vigilia/ml/graph/temporal.py	Builds monthly causal transaction graphs and fits training-only feature scaling.
 src/vigilia/ml/models/transaction_gnn.py	Implements a directed mean-aggregation transaction encoder and binary head.

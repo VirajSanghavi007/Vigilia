@@ -1,0 +1,24 @@
+issuer: http://127.0.0.1:5556/dex
+
+storage:
+  type: memory
+
+web:
+  http: 0.0.0.0:5556
+
+oauth2:
+  skipApprovalScreen: true
+
+staticClients:
+  - id: vigilia-test
+    name: Vigilia Integration Test
+    secret: vigilia-dex-test-secret
+    redirectURIs:
+      - https://testserver/v1/auth/oidc/callback
+
+enablePasswordDB: true
+staticPasswords:
+  - email: test@vigilia.test
+    hash: '$2b$10$FH2IsSIFr6xyFVZQ23Isp.eAVZE5c1c2AjDNsqSY7BzOewkTE9pSS'
+    username: dex-user
+    userID: a701231a-bb72-465e-84df-168d1e274db4

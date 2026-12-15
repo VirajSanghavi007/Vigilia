@@ -68,6 +68,15 @@ services:
     environment:
       NEO4J_AUTH: neo4j/benchmarkpass
 
+  dex-test:
+    image: ghcr.io/dexidp/dex:latest
+    profiles: ["test"]
+    ports:
+      - "127.0.0.1:5556:5556"
+    volumes:
+      - ./deploy/dex/config.yaml:/etc/dex/config.yaml:ro
+    command: ["dex", "serve", "/etc/dex/config.yaml"]
+
 volumes:
   memgraph_data:
   postgres_data:

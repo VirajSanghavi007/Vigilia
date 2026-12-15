@@ -19,6 +19,7 @@ py_files = sorted(set(py_files) | {
     if path.startswith(("scripts/", "tests/")) and path.endswith(".py") and (root / path).is_file()
 })
 ts_files = sorted(p for p in (root / "frontend" / "src").rglob("*") if p.suffix in {".ts", ".tsx"})
+deploy_files = sorted(root / path for path in purposes if path.startswith("deploy/") and (root / path).is_file())
 mods = {}
 for p in py_files:
     rel = p.relative_to(root).as_posix()
@@ -98,7 +99,7 @@ for (a, b), n in sorted(layer_edges.items()):
     out.append(f"{a} -> {b}  ({n})")
 out += ["```", "", "## Files", ""]
 groups = defaultdict(list)
-for rel in [p.relative_to(root).as_posix() for p in py_files + ts_files]:
+for rel in [p.relative_to(root).as_posix() for p in py_files + ts_files + deploy_files]:
     parts = rel.split("/")
     g = "/".join(parts[:3]) if rel.startswith("src/vigilia/") and len(parts) > 3 else "/".join(parts[:-1])
     groups[g].append(rel)

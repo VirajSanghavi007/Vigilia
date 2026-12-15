@@ -94,6 +94,22 @@ Before/after leakage gate on `dev` (seed 7, 400k licit subsample + all illicit, 
 | Typology fidelity min pass share | 1.000 | 1.000 | >= 0.95 |
 | Tabular + static account degree AUC | - | 0.948 | (graph signal check) |
 
+Generator 1.2.0 across seeds (2026-12-15):
+
+| Preset | Seed | Transactions | Worst single attribute AUC | Tabular AUC | Gate |
+|---|---|---|---|---|---|
+| `dev` | 7 | about 10.2M | 0.672 (`dst_type`) | 0.796 | passed |
+| `dev` | 11 | 10,215,237 | 0.666 (`dst_type`) | 0.816 | passed |
+| `dev` | 23 | 10,351,537 | 0.662 (`dst_type`) | 0.806 | passed |
+| `gnn-dev` | 7 | 168,742 | 0.727 (`src_type`) | 0.805 | failed |
+| `gnn-dev` | 11 | about 169k | 0.667 (`src_account_age_days`) | 0.848 | passed |
+| `gnn-dev` | 23 | about 169k | 0.669 (`dst_type`) | 0.860 | failed |
+
+The full `dev` preset passes with margin on all three seeds. The small
+`gnn-dev` preset (300 customers) sits on the limits and fails on two of three
+seeds by 0.01 to 0.03, so GNN results on it carry that caveat until the
+generator or the preset is tuned.
+
 ## 4. Injected typologies (each labelled with typology and pattern-instance id)
 
 Matching the frontend's typology list:

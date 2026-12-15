@@ -132,6 +132,12 @@ jobs:
             sleep 2
           done
 
+      - name: Start Dex
+        run: |
+          docker compose --profile test up -d dex-test
+          curl --fail --silent --show-error --retry 10 --retry-all-errors --retry-delay 1 \
+            http://127.0.0.1:5556/dex/.well-known/openid-configuration
+
       - name: Run integration tests
         run: uv run pytest tests/integration -v
 

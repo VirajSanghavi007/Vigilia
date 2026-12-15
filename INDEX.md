@@ -14,13 +14,17 @@ ml -> domain  (2)
 scripts -> domain  (3)
 scripts -> infra  (7)
 scripts -> ml  (3)
-tests -> api  (9)
+tests -> api  (12)
 tests -> domain  (17)
-tests -> infra  (22)
+tests -> infra  (26)
 tests -> ml  (13)
 ```
 
 ## Files
+
+### deploy/dex
+
+- `deploy/dex/config.yaml`: Configures the local Dex issuer, test OIDC client and bcrypt-backed user for the Compose test service.
 
 ### frontend/src
 
@@ -239,7 +243,7 @@ tests -> ml  (13)
   - used by: `src/vigilia/api/main.py`
 - `src/vigilia/api/v1/__init__.py`: Empty package initialization file for the v1 API module.
 - `src/vigilia/api/v1/routers/__init__.py`: Empty package initialization file for v1 API routers.
-  - used by: `tests/integration/test_mfa_sso_postgres.py`, `tests/smoke/test_mfa_sso_smoke.py`
+  - used by: `tests/integration/test_mfa_sso_postgres.py`, `tests/integration/test_sso_dex_integration.py`, `tests/smoke/test_mfa_sso_smoke.py`
 - `src/vigilia/api/v1/routers/alerts.py`: Defines FastAPI router endpoints for listing and managing alerts.
   - uses: `src/vigilia/api/v1/schemas/alerts.py`, `src/vigilia/api/v1/schemas/ledger.py`, `src/vigilia/api/v1/security.py`, `src/vigilia/domain/alerts/__init__.py`, `src/vigilia/domain/audit/__init__.py`, `src/vigilia/domain/auth/__init__.py`, `src/vigilia/infra/db/__init__.py`
   - used by: `src/vigilia/api/main.py`, `src/vigilia/api/v1/routers/investigators.py`
@@ -251,7 +255,7 @@ tests -> ml  (13)
   - used by: `src/vigilia/api/main.py`
 - `src/vigilia/api/v1/routers/auth.py`: Exposes password, TOTP and OIDC sign-in, role policy and the user's own sessions.
   - uses: `src/vigilia/api/v1/schemas/auth.py`, `src/vigilia/api/v1/security.py`, `src/vigilia/domain/audit/__init__.py`, `src/vigilia/domain/auth/__init__.py`, `src/vigilia/domain/auth/factors.py`, `src/vigilia/infra/auth_crypto.py`, `src/vigilia/infra/db/__init__.py`, `src/vigilia/infra/login_attempts.py`, `src/vigilia/infra/oidc.py`, `src/vigilia/infra/passwords.py`
-  - used by: `src/vigilia/api/main.py`, `tests/integration/test_mfa_sso_postgres.py`, `tests/smoke/test_mfa_sso_smoke.py`
+  - used by: `src/vigilia/api/main.py`, `tests/integration/test_mfa_sso_postgres.py`, `tests/integration/test_sso_dex_integration.py`, `tests/smoke/test_mfa_sso_smoke.py`
 - `src/vigilia/api/v1/routers/governance.py`: Serves rule metadata and SARs with alert permissions and audit context.
   - uses: `src/vigilia/api/v1/security.py`, `src/vigilia/domain/alerts/__init__.py`, `src/vigilia/domain/audit/__init__.py`, `src/vigilia/domain/auth/__init__.py`, `src/vigilia/domain/governance.py`, `src/vigilia/infra/db/__init__.py`
   - used by: `src/vigilia/api/main.py`
@@ -294,7 +298,7 @@ tests -> ml  (13)
   - used by: `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/routers/ledger.py`, `src/vigilia/api/v1/schemas/alerts.py`
 - `src/vigilia/api/v1/security.py`: Who is calling, and may they: the session cookie and permission checks.
   - uses: `src/vigilia/domain/audit/__init__.py`, `src/vigilia/domain/auth/__init__.py`, `src/vigilia/infra/db/__init__.py`
-  - used by: `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/routers/analytics.py`, `src/vigilia/api/v1/routers/audit.py`, `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/api/v1/routers/governance.py`, `src/vigilia/api/v1/routers/graph.py`, `src/vigilia/api/v1/routers/ingest.py`, `src/vigilia/api/v1/routers/investigators.py`, `src/vigilia/api/v1/routers/ledger.py`, `tests/integration/test_mfa_sso_postgres.py`
+  - used by: `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/routers/analytics.py`, `src/vigilia/api/v1/routers/audit.py`, `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/api/v1/routers/governance.py`, `src/vigilia/api/v1/routers/graph.py`, `src/vigilia/api/v1/routers/ingest.py`, `src/vigilia/api/v1/routers/investigators.py`, `src/vigilia/api/v1/routers/ledger.py`, `tests/integration/test_mfa_sso_postgres.py`, `tests/integration/test_sso_dex_integration.py`
 
 ### src/vigilia/domain
 
@@ -338,7 +342,7 @@ tests -> ml  (13)
 - `src/vigilia/infra/__init__.py`: Infra layer , the only layer allowed to import psycopg2, boto3, etc.
   - used by: `tests/oidc_fake.py`
 - `src/vigilia/infra/auth_crypto.py`: Loads authenticator encryption and OIDC configuration from deployment secrets.
-  - used by: `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/infra/oidc.py`, `tests/unit/test_oidc.py`
+  - used by: `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/infra/oidc.py`, `tests/integration/test_sso_dex_integration.py`, `tests/unit/test_oidc.py`
 - `src/vigilia/infra/db/__init__.py`: Postgres access. The get_* factories are the only way application code.
   - uses: `src/vigilia/infra/db/alerts_repo.py`, `src/vigilia/infra/db/analytics_repo.py`, `src/vigilia/infra/db/audit_repo.py`, `src/vigilia/infra/db/auth_repo.py`, `src/vigilia/infra/db/config.py`, `src/vigilia/infra/db/governance_repo.py`, `src/vigilia/infra/db/investigators_repo.py`, `src/vigilia/infra/db/ledger_repo.py`, `src/vigilia/infra/db/pool.py`
   - used by: `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/routers/analytics.py`, `src/vigilia/api/v1/routers/audit.py`, `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/api/v1/routers/governance.py`, `src/vigilia/api/v1/routers/investigators.py`, `src/vigilia/api/v1/routers/ledger.py`, `src/vigilia/api/v1/security.py`, `src/vigilia/infra/db/users.py`, `tests/integration/test_governance_postgres.py`, `tests/integration/test_mfa_sso_postgres.py`, `tests/unit/test_governance_router.py`
@@ -355,7 +359,7 @@ tests -> ml  (13)
   - uses: `src/vigilia/domain/audit/__init__.py`, `src/vigilia/domain/auth/__init__.py`, `src/vigilia/domain/auth/factors.py`, `src/vigilia/infra/db/audit_repo.py`, `src/vigilia/infra/db/pool.py`
   - used by: `src/vigilia/infra/db/__init__.py`
 - `src/vigilia/infra/db/config.py`: Where the Postgres database is.
-  - used by: `scripts/run_detector.py`, `scripts/sync_ledger_to_memgraph.py`, `src/vigilia/infra/db/__init__.py`, `src/vigilia/infra/db/loader.py`, `src/vigilia/infra/db/migrate.py`, `src/vigilia/infra/graph/__init__.py`, `tests/integration/test_governance_postgres.py`, `tests/integration/test_ledger_graph_sync_integration.py`, `tests/integration/test_mfa_sso_postgres.py`
+  - used by: `scripts/run_detector.py`, `scripts/sync_ledger_to_memgraph.py`, `src/vigilia/infra/db/__init__.py`, `src/vigilia/infra/db/loader.py`, `src/vigilia/infra/db/migrate.py`, `src/vigilia/infra/graph/__init__.py`, `tests/integration/test_governance_postgres.py`, `tests/integration/test_ledger_graph_sync_integration.py`, `tests/integration/test_mfa_sso_postgres.py`, `tests/integration/test_sso_dex_integration.py`
 - `src/vigilia/infra/db/governance_repo.py`: Persists rules and SARs with live alert counts and transactional audit records.
   - uses: `src/vigilia/domain/audit/__init__.py`, `src/vigilia/domain/governance.py`, `src/vigilia/infra/db/alerts_repo.py`, `src/vigilia/infra/db/audit_repo.py`, `src/vigilia/infra/db/pool.py`
   - used by: `src/vigilia/infra/db/__init__.py`, `tests/integration/test_governance_postgres.py`
@@ -370,7 +374,7 @@ tests -> ml  (13)
   - used by: `scripts/load_bank_data_postgres.py`, `src/vigilia/infra/db/alerts_repo.py`
 - `src/vigilia/infra/db/migrate.py`: Apply the Alembic migrations in infra/db/migrations.
   - uses: `src/vigilia/infra/db/config.py`
-  - used by: `scripts/run_detector.py`, `src/vigilia/infra/db/loader.py`, `tests/integration/test_governance_postgres.py`, `tests/integration/test_mfa_sso_postgres.py`
+  - used by: `scripts/run_detector.py`, `src/vigilia/infra/db/loader.py`, `tests/integration/test_governance_postgres.py`, `tests/integration/test_mfa_sso_postgres.py`, `tests/integration/test_sso_dex_integration.py`
 - `src/vigilia/infra/db/migrations/env.py`: Alembic environment: online mode only, raw-SQL migrations (no ORM metadata).
 - `src/vigilia/infra/db/migrations/versions/0001_ledger.py`: Ledger: customers, accounts and the append-only transaction event log.
 - `src/vigilia/infra/db/migrations/versions/0002_ledger_rollups.py`: Ledger rollups: daily transaction totals and per-customer activity.
@@ -380,7 +384,7 @@ tests -> ml  (13)
 - `src/vigilia/infra/db/migrations/versions/0006_reports_rules.py`: Creates the rule library and SAR register and seeds detector metadata.
 - `src/vigilia/infra/db/migrations/versions/0007_auth_mfa_sso.py`: Adds role MFA policy, encrypted authenticators, sign-in challenges and linked OIDC identities.
 - `src/vigilia/infra/db/pool.py`: Read-write Postgres connections for auth and the audit log.
-  - used by: `src/vigilia/infra/db/__init__.py`, `src/vigilia/infra/db/alerts_repo.py`, `src/vigilia/infra/db/audit_repo.py`, `src/vigilia/infra/db/auth_repo.py`, `src/vigilia/infra/db/governance_repo.py`, `src/vigilia/infra/db/investigators_repo.py`, `tests/integration/test_governance_postgres.py`, `tests/integration/test_mfa_sso_postgres.py`
+  - used by: `src/vigilia/infra/db/__init__.py`, `src/vigilia/infra/db/alerts_repo.py`, `src/vigilia/infra/db/audit_repo.py`, `src/vigilia/infra/db/auth_repo.py`, `src/vigilia/infra/db/governance_repo.py`, `src/vigilia/infra/db/investigators_repo.py`, `tests/integration/test_governance_postgres.py`, `tests/integration/test_mfa_sso_postgres.py`, `tests/integration/test_sso_dex_integration.py`
 - `src/vigilia/infra/db/rollups.py`: Incremental maintenance of the ledger rollups (migration 0002).
   - used by: `src/vigilia/infra/db/loader.py`
 - `src/vigilia/infra/db/users.py`: Create a dashboard user. There is no default account and no sign-up page:.
@@ -497,6 +501,8 @@ tests -> ml  (13)
   - uses: `src/vigilia/infra/db/config.py`, `src/vigilia/infra/graph/__init__.py`, `src/vigilia/infra/graph/ledger_sync.py`
 - `tests/integration/test_mfa_sso_postgres.py`: Verifies authentication migration, factor replay and OIDC linking in isolated Postgres schemas.
   - uses: `src/vigilia/api/main.py`, `src/vigilia/api/v1/routers/__init__.py`, `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/api/v1/security.py`, `src/vigilia/domain/audit/__init__.py`, `src/vigilia/domain/auth/__init__.py`, `src/vigilia/domain/auth/factors.py`, `src/vigilia/infra/db/__init__.py`, `src/vigilia/infra/db/config.py`, `src/vigilia/infra/db/migrate.py`, `src/vigilia/infra/db/pool.py`, `src/vigilia/infra/login_attempts.py`, `src/vigilia/infra/passwords.py`
+- `tests/integration/test_sso_dex_integration.py`: Verifies Dex password login and Vigilia session creation through OIDC in disposable Postgres databases.
+  - uses: `src/vigilia/api/v1/routers/__init__.py`, `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/api/v1/security.py`, `src/vigilia/infra/auth_crypto.py`, `src/vigilia/infra/db/config.py`, `src/vigilia/infra/db/migrate.py`, `src/vigilia/infra/db/pool.py`
 - `tests/integration/test_transaction_gnn_integration.py`: Benchmarks a generated dataset and verifies registry and checkpoint round trips.
   - uses: `src/vigilia/ml/graph/temporal.py`, `src/vigilia/ml/models/transaction_gnn.py`, `src/vigilia/ml/registry/__init__.py`, `src/vigilia/ml/synthetic/config.py`, `src/vigilia/ml/synthetic/generate.py`, `src/vigilia/ml/training/benchmark_gnn.py`
 
