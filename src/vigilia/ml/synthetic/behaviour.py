@@ -463,6 +463,7 @@ def simulate_individual(ctx: ShardContext, i: int, buf: TxBuffer, seed: int) -> 
 
     _individual_lookalikes(ctx, i, buf, seed, hi, act, chk)
     _individual_everyday(ctx, i, buf, seed, act, chk)
+    _individual_everyday_ext(ctx, i, buf, seed, act, chk)
 
 
 # ---- licit look-alikes (generator 1.1) ---------------------------------------------------
@@ -785,6 +786,84 @@ def _individual_everyday(ctx: ShardContext, i: int, buf: TxBuffer, seed: int, ac
             buf.note_external(ns, who)
 
 
+def _individual_everyday_ext(ctx: ShardContext, i: int, buf: TxBuffer, seed: int, act: np.ndarray, chk: int) -> None:
+    world, key = ctx.world, ctx.world.key
+    rng = ids.rng_for(seed, STREAM_LOOKALIKE, i, 3)
+    branch = int(world.home_branch[i])
+
+    if rng.random() < 0.45 and len(ctx.biz_domestic):
+        d = poisson_days(rng, ctx.w_business * act, float(rng.uniform(0.8, 2.2)))
+        if len(d):
+            biz = rng.choice(ctx.biz_domestic, size=len(d))
+            amt = apply_rounding(rng, lognormal_cents(rng, 200, 0.9, len(d)), "invoice")
+            buf.add(d, chk, ids.make_ids(key, ids.NS_EXT_BUSINESS, biz), amt, CH["ach"])
+            buf.note_external(ids.NS_EXT_BUSINESS, np.unique(biz))
+
+    if rng.random() < 0.15:
+        d = poisson_days(rng, ctx.w_business * act, float(rng.uniform(0.5, 1.5)))
+        if len(d):
+            who = rng.integers(0, world.pools.persons, size=len(d))
+            amt = apply_rounding(rng, lognormal_cents(rng, 400, 0.8, len(d)), "transfer")
+            buf.add(d, chk, ids.make_ids(key, ids.NS_EXT_PERSON, who), amt, CH["ach"])
+            buf.note_external(ids.NS_EXT_PERSON, np.unique(who))
+
+    if rng.random() < 0.10 and len(ctx.ind_idx) > 1:
+        d = poisson_days(rng, ctx.w_business * act, float(rng.uniform(1, 3)) / 24)
+        if len(d):
+            other = rng.choice(ctx.ind_idx, size=len(d))
+            ok = (other != i) & _internal_alive(world, other, d)
+            amt = apply_rounding(rng, lognormal_cents(rng, 3_500, 0.8, len(d)), "transfer")
+            buf.add(d[ok], chk, world.account_id(other[ok], SLOT_CHECKING), amt[ok], CH["wire_domestic"])
+
+    if rng.random() < 0.10:
+        d = poisson_days(rng, ctx.w_business * act, float(rng.uniform(1, 3)) / 24)
+        if len(d):
+            who = rng.integers(0, world.pools.persons, size=len(d))
+            amt = apply_rounding(rng, lognormal_cents(rng, 3_200, 0.8, len(d)), "transfer")
+            buf.add(d, chk, ids.make_ids(key, ids.NS_EXT_PERSON, who), amt, CH["wire_domestic"])
+            buf.note_external(ids.NS_EXT_PERSON, np.unique(who))
+
+    if rng.random() < 0.08 and len(ctx.biz_domestic):
+        d = poisson_days(rng, ctx.w_business * act, float(rng.uniform(1, 2)) / 24)
+        if len(d):
+            biz = rng.choice(ctx.biz_domestic, size=len(d))
+            amt = apply_rounding(rng, lognormal_cents(rng, 5_000, 0.9, len(d)), "invoice")
+            buf.add(d, chk, ids.make_ids(key, ids.NS_EXT_BUSINESS, biz), amt, CH["wire_domestic"])
+            buf.note_external(ids.NS_EXT_BUSINESS, np.unique(biz))
+
+    if rng.random() < 0.06 and len(ctx.biz_foreign):
+        d = poisson_days(rng, ctx.w_business * act, float(rng.uniform(1, 2)) / 24)
+        if len(d):
+            biz = rng.choice(ctx.biz_foreign, size=len(d))
+            amt = apply_rounding(rng, lognormal_cents(rng, 2_200, 0.8, len(d)), "invoice")
+            buf.add(d, chk, ids.make_ids(key, ids.NS_EXT_BUSINESS, biz), amt, CH["wire_international"])
+            buf.note_external(ids.NS_EXT_BUSINESS, np.unique(biz))
+
+    if rng.random() < 0.05:
+        d = poisson_days(rng, ctx.w_cash_dep * act, float(rng.uniform(1.0, 2.0)))
+        if len(d):
+            amt = apply_rounding(rng, lognormal_cents(rng, 3_500, 0.6, len(d)), "cash")
+            amt = np.clip(amt, 50_000, 1_300_000)
+            br = np.where(rng.random(len(d)) < 0.85, branch, rng.integers(0, world.pools.branches, size=len(d)))
+            buf.add(d, world.cash_id(br), chk, amt, CH["cash_deposit"])
+
+    if rng.random() < 0.10:
+        d = poisson_days(rng, ctx.w_cash_dep * act, float(rng.uniform(1, 4)) / 24)
+        if len(d):
+            amt = apply_rounding(rng, lognormal_cents(rng, 5_500, 0.5, len(d)), "cash")
+            amt = np.clip(amt, 200_000, 1_400_000)
+            br = np.where(rng.random(len(d)) < 0.85, branch, rng.integers(0, world.pools.branches, size=len(d)))
+            buf.add(d, world.cash_id(br), chk, amt, CH["cash_deposit"])
+
+    if rng.random() < 0.25:
+        d = poisson_days(rng, ctx.w_any * act, float(rng.uniform(1.5, 3.0)))
+        if len(d):
+            who = rng.integers(0, world.pools.persons, size=len(d))
+            amt = apply_rounding(rng, lognormal_cents(rng, 150, 0.85, len(d)), "p2p")
+            buf.add(d, ids.make_ids(key, ids.NS_EXT_PERSON, who), chk, amt, _p2p_or_ach(amt))
+            buf.note_external(ids.NS_EXT_PERSON, np.unique(who))
+
+
 def _corporate_everyday(ctx: ShardContext, i: int, buf: TxBuffer, seed: int, act: np.ndarray, op: int,
                         rev: np.ndarray) -> None:
     world, key = ctx.world, ctx.world.key
@@ -830,6 +909,44 @@ def _corporate_everyday(ctx: ShardContext, i: int, buf: TxBuffer, seed: int, act
         src = np.where(inside, world.account_id(other, SLOT_CHECKING), src)
         buf.note_external(ids.NS_EXT_PERSON, np.unique(per[~inside]))
         buf.add(d, src, op, amt, _ach_or_p2p(rng, amt, 0.55))
+
+
+def _corporate_everyday_ext(ctx: ShardContext, i: int, buf: TxBuffer, seed: int, act: np.ndarray, op: int,
+                            rev: np.ndarray, cash_intensive: bool) -> None:
+    world = ctx.world
+    rng = ids.rng_for(seed, STREAM_LOOKALIKE, i, 3)
+    branch = int(world.home_branch[i])
+
+    if cash_intensive and rng.random() < 0.35:
+        d = poisson_days(rng, ctx.w_cash_dep * act, float(rng.uniform(2.0, 4.5)))
+        if len(d):
+            med = np.clip(rev[d] * 0.08, 2_000, 12_000)
+            amt = apply_rounding(rng, lognormal_cents(rng, med, 0.5, len(d)), "cash")
+            br = np.where(rng.random(len(d)) < 0.9, branch, rng.integers(0, world.pools.branches, size=len(d)))
+            buf.add(d, world.cash_id(br), op, amt, CH["cash_deposit"])
+
+    if rng.random() < 0.15 and len(ctx.ind_idx):
+        d = poisson_days(rng, ctx.w_business * act, float(rng.uniform(1, 4)) / 24)
+        if len(d):
+            other = rng.choice(ctx.ind_idx, size=len(d))
+            ok = _internal_alive(world, other, d)
+            amt = apply_rounding(rng, lognormal_cents(rng, 4_500, 0.8, len(d)), "transfer")
+            buf.add(d[ok], op, world.account_id(other[ok], SLOT_CHECKING), amt[ok], CH["wire_domestic"])
+
+    if rng.random() < 0.20 and len(ctx.ind_idx):
+        d = poisson_days(rng, ctx.w_business * act, float(rng.uniform(1.0, 2.5)))
+        if len(d):
+            other = rng.choice(ctx.ind_idx, size=len(d))
+            ok = _internal_alive(world, other, d)
+            amt = apply_rounding(rng, lognormal_cents(rng, 1_200, 0.7, len(d)), "transfer")
+            buf.add(d[ok], op, world.account_id(other[ok], SLOT_CHECKING), amt[ok], CH["ach"])
+
+    if cash_intensive and rng.random() < 0.25:
+        d = poisson_days(rng, ctx.w_spend * act, 2.0)
+        if len(d):
+            amt = atm_cents(rng, 160, len(d))
+            br = np.where(rng.random(len(d)) < 0.85, branch, rng.integers(0, world.pools.branches, size=len(d)))
+            buf.add(d, op, world.cash_id(br), amt, CH["cash_withdrawal"])
 
 
 # ---- corporates --------------------------------------------------------------------------
@@ -1028,6 +1145,7 @@ def simulate_corporate(ctx: ShardContext, i: int, buf: TxBuffer, seed: int) -> N
 
     _corporate_lookalikes(ctx, i, buf, seed, hi, act, op, rev, bool(cash_intensive))
     _corporate_everyday(ctx, i, buf, seed, act, op, rev)
+    _corporate_everyday_ext(ctx, i, buf, seed, act, op, rev, bool(cash_intensive))
 
 
 # ---- shard ----------------------------------------------------------------------------

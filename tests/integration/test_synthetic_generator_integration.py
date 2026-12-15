@@ -76,3 +76,14 @@ def test_work_folder_from_another_run_is_refused(tmp_path):
 def test_tiny_patterns_pass_fidelity(reference):
     fid = validate(reference, run_gate=False, **QUIET)["fidelity"]
     assert fid["passed"], fid
+
+
+def test_dev_dataset_passes_leakage_and_fidelity_gates(tmp_path):
+    out = tmp_path / "dev"
+    generate(get_preset("dev"), seed=7, out_dir=out, workers=2, **QUIET)
+    res = validate(out, run_gate=True, **QUIET)
+    assert res["passed"], res
+    assert res["fidelity"]["passed"]
+    assert res["leakage"]["passed"]
+    assert res["leakage"]["tabular_auc"] <= 0.85
+    assert max(res["leakage"]["single_feature_auc"].values()) <= 0.70

@@ -27,6 +27,7 @@ def test_tiny_preset_generates_and_validates(tmp_path):
     assert pq.read_table(out / "transactions").num_rows == counts["transactions"]
 
     result = validate(out, progress=lambda s: None, run_gate=False)
+    assert result["passed"]
     assert result["fidelity"]["typologies"], "fidelity must check at least one typology"
     assert json.loads((out / "reports" / "validation.json").read_text(encoding="utf-8"))["leakage"] is None
     assert (out / "reports" / "distribution.md").read_text(encoding="utf-8").strip()

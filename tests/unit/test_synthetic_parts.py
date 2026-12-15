@@ -499,3 +499,96 @@ def test_send_moves_pieces_into_the_rail_hours(sched, rng):
     for t, _s, _d, _c, ch, _r in p.rows:
         assert HOUR_PROFILES[ch][_local_hour(cal, t)] > 0 and sched.fits(t, ch)
         assert t >= int(cal.to_ts(day, 17 * 3600 + 50 * 60))  # never earlier than the payment
+
+
+def test_pick_day_avoids_disallowed_days_and_monday_pileup(sched, rng):
+    cal = sched.cal
+    dows = []
+    for _ in range(500):
+        ts = sched.pick_day(rng, 0, 60, CH["ach"])
+        assert ts is not None
+        assert sched.fits(ts, CH["ach"])
+        d = sched.day_of(ts)
+        assert cal.business[d]
+        dows.append(int(cal.dow[d]))
+    counts = np.bincount(dows, minlength=7)
+    assert counts[5] == 0 and counts[6] == 0
+    assert counts[0] < 1.8 * counts[1]
+
+
+def test_same_day_after_stays_on_or_after_ts_and_on_profile(sched, rng):
+    from vigilia.ml.synthetic.timeline import HOUR_PROFILES
+    cal = sched.cal
+    day = int(np.flatnonzero(cal.business)[4])
+    ts0 = int(cal.to_ts(day, 10 * 3600))
+    for _ in range(50):
+        t = sched.same_day_after(rng, ts0, CH["p2p"])
+        assert t is not None and t >= ts0
+        assert sched.fits(t, CH["p2p"])
+        assert HOUR_PROFILES[CH["p2p"]][_local_hour(cal, t)] > 0
+    late = int(cal.to_ts(day, 23 * 3600 + 59 * 60))
+    t_late = sched.same_day_after(rng, late, CH["ach"])
+    assert t_late is not None and t_late >= late and sched.fits(t_late, CH["ach"])
+
+
+def test_resolve_channel_enforces_rail_semantics(rng):
+    f = object.__new__(PatternFactory)
+    f.person_accts = {1, 2}
+    f.biz_accts = {3, 4, 5}
+    f.ext_biz_accts = {5}
+    assert f.resolve_channel(rng, 3, 4, CH["p2p"], 50_000) == CH["ach"]
+    assert f.resolve_channel(rng, 1, 5, CH["p2p"], 50_000) == CH["ach"]
+    assert f.resolve_channel(rng, 5, 1, CH["p2p"], 50_000) == CH["ach"]
+    assert f.resolve_channel(rng, 1, 3, CH["wire_domestic"], 500_000) == CH["ach"]
+    assert f.resolve_channel(rng, 3, 1, CH["wire_domestic"], 500_000) == CH["ach"]
+    assert f.resolve_channel(rng, 1, 2, CH["p2p"], typologies.P2P_MAX_CENTS + 100) == CH["ach"]
+
+
+def test_actor_pools_and_counterparty_mix(tiny_ctx, rng):
+    world = tiny_ctx.world
+    f = PatternFactory(world, 5)
+    assert len(f.mules) >= int(0.08 * len(world.individual_index()))
+    assert len(f.fronts) >= int(0.15 * len(world.corporate_index()))
+    corp_dests = [f.foreign_dest(rng, src_is_corp=True) for _ in range(40)]
+    assert all(d in f.ext_biz_accts for d in corp_dests)
+    corp_sources = [f.outside_source(rng, dst_is_corp=True) for _ in range(100)]
+    biz_share = sum(1 for s in corp_sources if s in f.ext_biz_accts) / len(corp_sources)
+    assert biz_share > 0.5
+
+
+def test_individual_everyday_ext_covers_ach_wires_cash_and_p2p(tiny_ctx):
+    from vigilia.ml.synthetic.behaviour import P2P_LIMIT_CENTS, TxBuffer, _individual_everyday_ext
+    world = tiny_ctx.world
+    buf = TxBuffer()
+    for i in tiny_ctx.ind_idx:
+        lo, hi = world.active_range(int(i))
+        chk = int(world.account_id(int(i), SLOT_CHECKING))
+        prev_chunks = len(buf.days)
+        _individual_everyday_ext(tiny_ctx, int(i), buf, 11, _act(world, i), chk)
+        if len(buf.days) > prev_chunks:
+            added = np.concatenate(buf.days[prev_chunks:])
+            assert added.min() >= lo and added.max() < hi
+    df = _rows(buf)
+    checking = set(world.account_id(tiny_ctx.ind_idx, SLOT_CHECKING).tolist())
+    assert ((df["channel"] == CH["ach"]) & df["src"].isin(checking)).any()
+    assert ((df["channel"] == CH["wire_domestic"]) & df["src"].isin(checking) & df["dst"].isin(checking)).any()
+    assert ((df["channel"] == CH["wire_international"]) & df["src"].isin(checking)).any()
+    cash = df[df["channel"] == CH["cash_deposit"]]
+    assert len(cash) and cash["cents"].between(50_000, 1_400_000).all()
+    assert (df.loc[df["channel"] == CH["p2p"], "cents"] <= P2P_LIMIT_CENTS).all()
+
+
+def test_corporate_everyday_ext_covers_cash_wires_and_withdrawals(tiny_ctx):
+    from vigilia.ml.synthetic.behaviour import TxBuffer, _corporate_everyday_ext
+    world = tiny_ctx.world
+    rev = np.full(world.cal.n_days, 80_000.0)
+    buf = TxBuffer()
+    for i in tiny_ctx.corp_idx:
+        op = int(world.account_id(int(i), SLOT_OPERATING))
+        _corporate_everyday_ext(tiny_ctx, int(i), buf, 11, _act(world, i), op, rev, True)
+    df = _rows(buf)
+    checking = set(world.account_id(tiny_ctx.ind_idx, SLOT_CHECKING).tolist())
+    assert (df["channel"] == CH["cash_deposit"]).any()
+    assert ((df["channel"] == CH["wire_domestic"]) & df["dst"].isin(checking)).any()
+    assert ((df["channel"] == CH["ach"]) & df["dst"].isin(checking)).any()
+    assert (df["channel"] == CH["cash_withdrawal"]).any()
