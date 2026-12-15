@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from fastapi import FastAPI
 
+from vigilia.api.v1.routers.alerts import router as alerts_router
 from vigilia.api.v1.routers.audit import router as audit_router
 from vigilia.api.v1.routers.auth import router as auth_router
 from vigilia.api.v1.routers.graph import router as graph_router
@@ -26,6 +27,7 @@ app.include_router(graph_router)
 app.include_router(ledger_router)
 app.include_router(auth_router)
 app.include_router(audit_router)
+app.include_router(alerts_router)
 
 
 @app.get("/health")
