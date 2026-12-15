@@ -5,6 +5,8 @@ Same fail-loud-not-skip pattern as test_memgraph_integration.py: Memgraph
 being unreachable locally is almost always a forgotten `docker compose up`.
 """
 
+import os
+
 import pytest
 from fastapi.testclient import TestClient
 from tests.conftest import make_principal
@@ -15,7 +17,7 @@ from vigilia.domain.auth import INGEST_WRITE
 from vigilia.infra.graph import get_graph_store
 from vigilia.infra.graph.memgraph_client import MemgraphStore
 
-MEMGRAPH_URI = "bolt://localhost:7687"
+MEMGRAPH_URI = os.environ.get("MEMGRAPH_TEST_URI", "bolt://localhost:7687")
 
 
 @pytest.fixture
@@ -35,7 +37,7 @@ def memgraph_available():
 def client(memgraph_available):
     if not memgraph_available:
         pytest.fail(
-            "Memgraph not reachable at bolt://localhost:7687. "
+            f"Memgraph not reachable at {MEMGRAPH_URI}. "
             "Start it with `docker compose up -d memgraph` before running integration tests."
         )
 

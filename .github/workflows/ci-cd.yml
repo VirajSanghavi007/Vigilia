@@ -116,10 +116,20 @@ jobs:
 
       - name: Start Memgraph
         run: |
-          docker run -d --name memgraph-test -p 7687:7687 memgraph/memgraph:2.22.0
+          mkdir -p data/syndata/csv_shards
+          docker run -d --name memgraph-test -p 7687:7687 \
+            -v "$PWD/data/syndata/csv_shards:/csv_shards:ro" memgraph/memgraph:2.22.0
           for i in $(seq 1 30); do
             docker exec memgraph-test bash -c "echo 'RETURN 1;' | mgconsole" && break
             sleep 1
+          done
+
+      - name: Start Neo4j
+        run: |
+          docker run -d --name neo4j-test -p 7688:7687 -e NEO4J_AUTH=neo4j/benchmarkpass neo4j:5
+          for i in $(seq 1 60); do
+            docker logs neo4j-test 2>&1 | grep -q "Started." && break
+            sleep 2
           done
 
       - name: Run integration tests

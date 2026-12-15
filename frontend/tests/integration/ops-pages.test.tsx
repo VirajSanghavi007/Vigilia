@@ -7,7 +7,7 @@ import { installFakeGovernanceApi } from "../fakeGovernanceApi";
 
 beforeEach(() => { installFakeGovernanceApi(); });
 afterEach(() => { vi.unstubAllGlobals(); });
-import { alertPath, casePath } from "../../src/routes";
+import { alertPath } from "../../src/routes";
 import { installFakeAlertsApi, makeAlert } from "../fakeAlertsApi";
 
 // Real App + real ops mock data (Transactions, Customers, Audit log and

@@ -9,11 +9,13 @@ actionable message instead — a silent skip would let this file report
 "passed" without having exercised any real behavior.
 """
 
+import os
+
 import pytest
 
 from vigilia.infra.graph.memgraph_client import MemgraphStore
 
-MEMGRAPH_URI = "bolt://localhost:7687"
+MEMGRAPH_URI = os.environ.get("MEMGRAPH_TEST_URI", "bolt://localhost:7687")
 
 
 @pytest.fixture
@@ -33,7 +35,7 @@ def memgraph_available():
 def store(memgraph_available):
     if not memgraph_available:
         pytest.fail(
-            "Memgraph not reachable at bolt://localhost:7687. "
+            f"Memgraph not reachable at {MEMGRAPH_URI}. "
             "Start it with `docker compose up -d memgraph` before running integration tests."
         )
 

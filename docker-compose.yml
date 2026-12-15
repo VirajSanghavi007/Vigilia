@@ -52,6 +52,22 @@ services:
       timeout: 3s
       retries: 20
 
+  memgraph-test:
+    image: memgraph/memgraph-mage:latest
+    profiles: ["test"]
+    ports:
+      - "127.0.0.1:17687:7687"
+    volumes:
+      - ./data/syndata/csv_shards:/csv_shards:ro
+
+  neo4j-test:
+    image: neo4j:5
+    profiles: ["test"]
+    ports:
+      - "127.0.0.1:7688:7687"
+    environment:
+      NEO4J_AUTH: neo4j/benchmarkpass
+
 volumes:
   memgraph_data:
   postgres_data:

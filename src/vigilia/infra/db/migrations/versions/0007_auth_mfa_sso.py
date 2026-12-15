@@ -1,7 +1,7 @@
 from alembic import op
 
 revision = "0007_auth_mfa_sso"
-down_revision = "0005"
+down_revision = "0006_reports_rules"
 branch_labels = None
 depends_on = None
 

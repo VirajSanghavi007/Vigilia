@@ -6,33 +6,21 @@ Regenerate after adding, removing or renaming files: `python scripts/make_index.
 ## Layer graph (arrow = imports, count = file-level imports)
 
 ```
-api -> domain  (29)
-api -> infra  (12)
+api -> domain  (35)
+api -> infra  (15)
 api -> shared  (1)
-infra -> domain  (18)
-infra -> domain  (19)
-api -> domain  (26)
-api -> infra  (13)
-infra -> domain  (17)
-infra -> domain  (16)
+infra -> domain  (24)
 ml -> domain  (2)
-scripts -> domain  (2)
-scripts -> infra  (5)
-api -> domain  (26)
-api -> infra  (11)
 scripts -> domain  (3)
 scripts -> infra  (7)
 scripts -> ml  (3)
-tests -> domain  (2)
-tests -> infra  (5)
+tests -> api  (9)
+tests -> domain  (17)
+tests -> infra  (22)
 tests -> ml  (13)
 ```
 
 ## Files
-
-### docs
-
-- `docs/GNN.md`: Documents causal transaction graphs, masked-feature pretraining and the temporal benchmark.
 
 ### frontend/src
 
@@ -144,9 +132,7 @@ tests -> ml  (13)
   - used by: `frontend/src/App.tsx`
 - `frontend/src/components/useLedger.ts`: Provides React hooks for aborted API requests and cursor-based pagination.
   - uses: `frontend/src/lib/ledgerApi.ts`
-  - used by: `frontend/src/components/AlertQueuePage.tsx`, `frontend/src/components/AuditPage.tsx`, `frontend/src/components/CasesPage.tsx`, `frontend/src/components/CustomersPage.tsx`, `frontend/src/components/DetailPages.tsx`, `frontend/src/components/GovernanceParts.tsx`, `frontend/src/components/InsightPages.tsx`, `frontend/src/components/LedgerMeta.tsx`, `frontend/src/components/LedgerPanels.tsx`, `frontend/src/components/ProfilePage.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/components/ReportsPage.tsx`, `frontend/src/components/RulesPage.tsx`, `frontend/src/components/TransactionsPage.tsx`
-  - used by: `frontend/src/components/AlertQueuePage.tsx`, `frontend/src/components/AuditPage.tsx`, `frontend/src/components/CasesPage.tsx`, `frontend/src/components/CustomersPage.tsx`, `frontend/src/components/DetailPages.tsx`, `frontend/src/components/InsightPages.tsx`, `frontend/src/components/InvestigatorsPage.tsx`, `frontend/src/components/LedgerMeta.tsx`, `frontend/src/components/LedgerPanels.tsx`, `frontend/src/components/ProfilePage.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/components/TransactionsPage.tsx`
-  - used by: `frontend/src/components/AlertQueuePage.tsx`, `frontend/src/components/AuditPage.tsx`, `frontend/src/components/CasesPage.tsx`, `frontend/src/components/CustomersPage.tsx`, `frontend/src/components/DetailPages.tsx`, `frontend/src/components/InsightPages.tsx`, `frontend/src/components/LedgerMeta.tsx`, `frontend/src/components/LedgerPanels.tsx`, `frontend/src/components/MfaPanel.tsx`, `frontend/src/components/ProfilePage.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/components/SignInPage.tsx`, `frontend/src/components/TransactionsPage.tsx`
+  - used by: `frontend/src/components/AlertQueuePage.tsx`, `frontend/src/components/AuditPage.tsx`, `frontend/src/components/CasesPage.tsx`, `frontend/src/components/CustomersPage.tsx`, `frontend/src/components/DetailPages.tsx`, `frontend/src/components/GovernanceParts.tsx`, `frontend/src/components/InsightPages.tsx`, `frontend/src/components/InvestigatorsPage.tsx`, `frontend/src/components/LedgerMeta.tsx`, `frontend/src/components/LedgerPanels.tsx`, `frontend/src/components/MfaPanel.tsx`, `frontend/src/components/ProfilePage.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/components/ReportsPage.tsx`, `frontend/src/components/RulesPage.tsx`, `frontend/src/components/SignInPage.tsx`, `frontend/src/components/TransactionsPage.tsx`
 - `frontend/src/components/useTable.ts`: Provides a React hook for table tabs, search, filtering, sorting, and selection.
   - uses: `frontend/src/lib/alerts.ts`, `frontend/src/lib/ops.ts`, `frontend/src/lib/queue.ts`
   - used by: `frontend/src/components/InvestigatorsPage.tsx`, `frontend/src/components/ReportsPage.tsx`, `frontend/src/components/RulesPage.tsx`
@@ -180,8 +166,7 @@ tests -> ml  (13)
   - used by: `frontend/src/components/AlertQueuePage.tsx`, `frontend/src/components/AlertsTable.tsx`, `frontend/src/components/CasesPage.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/components/useTable.ts`
 - `frontend/src/lib/alertsApi.ts`: Defines TypeScript types and API helpers for alert endpoints.
   - uses: `frontend/src/data/types.ts`, `frontend/src/lib/ledgerApi.ts`
-  - used by: `frontend/src/components/AlertQueuePage.tsx`, `frontend/src/components/CasesPage.tsx`, `frontend/src/components/DetailPages.tsx`, `frontend/src/components/LedgerMeta.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/lib/analyticsApi.ts`, `frontend/src/lib/governanceApi.ts`
-  - used by: `frontend/src/components/AlertQueuePage.tsx`, `frontend/src/components/CasesPage.tsx`, `frontend/src/components/DetailPages.tsx`, `frontend/src/components/InvestigatorsPage.tsx`, `frontend/src/components/LedgerMeta.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/lib/analyticsApi.ts`, `frontend/src/lib/investigatorsApi.ts`
+  - used by: `frontend/src/components/AlertQueuePage.tsx`, `frontend/src/components/CasesPage.tsx`, `frontend/src/components/DetailPages.tsx`, `frontend/src/components/InvestigatorsPage.tsx`, `frontend/src/components/LedgerMeta.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/lib/analyticsApi.ts`, `frontend/src/lib/governanceApi.ts`, `frontend/src/lib/investigatorsApi.ts`
 - `frontend/src/lib/analyticsApi.ts`: Typed client for the /v1/analytics dashboard, risk trend, jurisdiction and search endpoints.
   - uses: `frontend/src/data/types.ts`, `frontend/src/lib/alertsApi.ts`, `frontend/src/lib/ledgerApi.ts`, `frontend/src/lib/scope.ts`
   - used by: `frontend/src/App.tsx`, `frontend/src/components/Charts.tsx`, `frontend/src/components/Header.tsx`, `frontend/src/components/InsightPages.tsx`, `frontend/src/components/LedgerMeta.tsx`, `frontend/src/components/LedgerPanels.tsx`
@@ -190,8 +175,7 @@ tests -> ml  (13)
   - used by: `frontend/src/components/AuditPage.tsx`, `frontend/src/components/DetailPages.tsx`, `frontend/src/components/LedgerPanels.tsx`
 - `frontend/src/lib/authApi.ts`: Provides API client functions for sign-in, sign-out, authenticator setup, profile and sessions.
   - uses: `frontend/src/lib/ledgerApi.ts`
-  - used by: `frontend/src/App.tsx`, `frontend/src/components/InvestigatorsPage.tsx`, `frontend/src/components/ProfilePage.tsx`, `frontend/src/lib/session.ts`
-  - used by: `frontend/src/App.tsx`, `frontend/src/components/MfaPanel.tsx`, `frontend/src/components/ProfilePage.tsx`, `frontend/src/components/SignInPage.tsx`, `frontend/src/lib/session.ts`
+  - used by: `frontend/src/App.tsx`, `frontend/src/components/InvestigatorsPage.tsx`, `frontend/src/components/MfaPanel.tsx`, `frontend/src/components/ProfilePage.tsx`, `frontend/src/components/SignInPage.tsx`, `frontend/src/lib/session.ts`
 - `frontend/src/lib/csv.ts`: Turns table rows into CSV text and downloads it as a dated vigilia-<name>.csv file.
   - used by: `frontend/src/components/Notice.tsx`
 - `frontend/src/lib/forceLayout.ts`: Computes deterministic force-directed graph node coordinates using Fruchterman-Reingold layout.
@@ -209,9 +193,7 @@ tests -> ml  (13)
   - uses: `frontend/src/data/types.ts`, `frontend/src/lib/alertsApi.ts`, `frontend/src/lib/ledgerApi.ts`
   - used by: `frontend/src/components/InvestigatorsPage.tsx`
 - `frontend/src/lib/ledgerApi.ts`: Defines ledger API types, constants, and shared request helpers.
-  - used by: `frontend/src/components/AuditPage.tsx`, `frontend/src/components/CustomersPage.tsx`, `frontend/src/components/DetailPages.tsx`, `frontend/src/components/GovernanceParts.tsx`, `frontend/src/components/Header.tsx`, `frontend/src/components/InsightPages.tsx`, `frontend/src/components/LedgerPanels.tsx`, `frontend/src/components/LedgerParts.tsx`, `frontend/src/components/ProfilePage.tsx`, `frontend/src/components/ReportsPage.tsx`, `frontend/src/components/RulesPage.tsx`, `frontend/src/components/SignInPage.tsx`, `frontend/src/components/TransactionsPage.tsx`, `frontend/src/components/useLedger.ts`, `frontend/src/lib/alertsApi.ts`, `frontend/src/lib/analyticsApi.ts`, `frontend/src/lib/auditApi.ts`, `frontend/src/lib/authApi.ts`, `frontend/src/lib/governanceApi.ts`, `frontend/src/lib/session.ts`
-  - used by: `frontend/src/components/AuditPage.tsx`, `frontend/src/components/CustomersPage.tsx`, `frontend/src/components/DetailPages.tsx`, `frontend/src/components/Header.tsx`, `frontend/src/components/InsightPages.tsx`, `frontend/src/components/LedgerPanels.tsx`, `frontend/src/components/LedgerParts.tsx`, `frontend/src/components/ProfilePage.tsx`, `frontend/src/components/SignInPage.tsx`, `frontend/src/components/TransactionsPage.tsx`, `frontend/src/components/useLedger.ts`, `frontend/src/lib/alertsApi.ts`, `frontend/src/lib/analyticsApi.ts`, `frontend/src/lib/auditApi.ts`, `frontend/src/lib/authApi.ts`, `frontend/src/lib/investigatorsApi.ts`, `frontend/src/lib/session.ts`
-  - used by: `frontend/src/components/AuditPage.tsx`, `frontend/src/components/CustomersPage.tsx`, `frontend/src/components/DetailPages.tsx`, `frontend/src/components/Header.tsx`, `frontend/src/components/InsightPages.tsx`, `frontend/src/components/LedgerPanels.tsx`, `frontend/src/components/LedgerParts.tsx`, `frontend/src/components/MfaPanel.tsx`, `frontend/src/components/ProfilePage.tsx`, `frontend/src/components/SignInPage.tsx`, `frontend/src/components/TransactionsPage.tsx`, `frontend/src/components/useLedger.ts`, `frontend/src/lib/alertsApi.ts`, `frontend/src/lib/analyticsApi.ts`, `frontend/src/lib/auditApi.ts`, `frontend/src/lib/authApi.ts`, `frontend/src/lib/session.ts`
+  - used by: `frontend/src/components/AuditPage.tsx`, `frontend/src/components/CustomersPage.tsx`, `frontend/src/components/DetailPages.tsx`, `frontend/src/components/GovernanceParts.tsx`, `frontend/src/components/Header.tsx`, `frontend/src/components/InsightPages.tsx`, `frontend/src/components/LedgerPanels.tsx`, `frontend/src/components/LedgerParts.tsx`, `frontend/src/components/MfaPanel.tsx`, `frontend/src/components/ProfilePage.tsx`, `frontend/src/components/ReportsPage.tsx`, `frontend/src/components/RulesPage.tsx`, `frontend/src/components/SignInPage.tsx`, `frontend/src/components/TransactionsPage.tsx`, `frontend/src/components/useLedger.ts`, `frontend/src/lib/alertsApi.ts`, `frontend/src/lib/analyticsApi.ts`, `frontend/src/lib/auditApi.ts`, `frontend/src/lib/authApi.ts`, `frontend/src/lib/governanceApi.ts`, `frontend/src/lib/investigatorsApi.ts`, `frontend/src/lib/session.ts`
 - `frontend/src/lib/ops.ts`: Provides pure helper functions for date sorting, dirty checking, and capacity tones.
   - used by: `frontend/src/components/InvestigatorsPage.tsx`, `frontend/src/components/ProfilePage.tsx`, `frontend/src/components/SettingsPage.tsx`, `frontend/src/components/WorkspaceLoadingPage.tsx`, `frontend/src/components/useTable.ts`
 - `frontend/src/lib/queue.ts`: Provides pure helpers for searching, filtering, ranking, and selecting queue items.
@@ -251,12 +233,13 @@ tests -> ml  (13)
 
 - `src/vigilia/api/__init__.py`: Presentation layer , FastAPI routers/schemas only.
 - `src/vigilia/api/main.py`: FastAPI entrypoint.
-  - uses: `src/vigilia/api/middleware.py`, `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/routers/analytics.py`, `src/vigilia/api/v1/routers/audit.py`, `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/api/v1/routers/governance.py`, `src/vigilia/api/v1/routers/graph.py`, `src/vigilia/api/v1/routers/ingest.py`, `src/vigilia/api/v1/routers/ledger.py`, `src/vigilia/shared/logging.py`
-  - uses: `src/vigilia/api/middleware.py`, `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/routers/analytics.py`, `src/vigilia/api/v1/routers/audit.py`, `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/api/v1/routers/graph.py`, `src/vigilia/api/v1/routers/ingest.py`, `src/vigilia/api/v1/routers/investigators.py`, `src/vigilia/api/v1/routers/ledger.py`, `src/vigilia/shared/logging.py`
+  - uses: `src/vigilia/api/middleware.py`, `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/routers/analytics.py`, `src/vigilia/api/v1/routers/audit.py`, `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/api/v1/routers/governance.py`, `src/vigilia/api/v1/routers/graph.py`, `src/vigilia/api/v1/routers/ingest.py`, `src/vigilia/api/v1/routers/investigators.py`, `src/vigilia/api/v1/routers/ledger.py`, `src/vigilia/shared/logging.py`
+  - used by: `tests/integration/test_mfa_sso_postgres.py`, `tests/smoke/test_governance_smoke.py`, `tests/smoke/test_mfa_sso_smoke.py`, `tests/unit/test_governance_router.py`
 - `src/vigilia/api/middleware.py`: Adds HTTP security headers such as CSP and HSTS to API responses.
   - used by: `src/vigilia/api/main.py`
 - `src/vigilia/api/v1/__init__.py`: Empty package initialization file for the v1 API module.
 - `src/vigilia/api/v1/routers/__init__.py`: Empty package initialization file for v1 API routers.
+  - used by: `tests/integration/test_mfa_sso_postgres.py`, `tests/smoke/test_mfa_sso_smoke.py`
 - `src/vigilia/api/v1/routers/alerts.py`: Defines FastAPI router endpoints for listing and managing alerts.
   - uses: `src/vigilia/api/v1/schemas/alerts.py`, `src/vigilia/api/v1/schemas/ledger.py`, `src/vigilia/api/v1/security.py`, `src/vigilia/domain/alerts/__init__.py`, `src/vigilia/domain/audit/__init__.py`, `src/vigilia/domain/auth/__init__.py`, `src/vigilia/infra/db/__init__.py`
   - used by: `src/vigilia/api/main.py`, `src/vigilia/api/v1/routers/investigators.py`
@@ -268,7 +251,7 @@ tests -> ml  (13)
   - used by: `src/vigilia/api/main.py`
 - `src/vigilia/api/v1/routers/auth.py`: Exposes password, TOTP and OIDC sign-in, role policy and the user's own sessions.
   - uses: `src/vigilia/api/v1/schemas/auth.py`, `src/vigilia/api/v1/security.py`, `src/vigilia/domain/audit/__init__.py`, `src/vigilia/domain/auth/__init__.py`, `src/vigilia/domain/auth/factors.py`, `src/vigilia/infra/auth_crypto.py`, `src/vigilia/infra/db/__init__.py`, `src/vigilia/infra/login_attempts.py`, `src/vigilia/infra/oidc.py`, `src/vigilia/infra/passwords.py`
-  - used by: `src/vigilia/api/main.py`
+  - used by: `src/vigilia/api/main.py`, `tests/integration/test_mfa_sso_postgres.py`, `tests/smoke/test_mfa_sso_smoke.py`
 - `src/vigilia/api/v1/routers/governance.py`: Serves rule metadata and SARs with alert permissions and audit context.
   - uses: `src/vigilia/api/v1/security.py`, `src/vigilia/domain/alerts/__init__.py`, `src/vigilia/domain/audit/__init__.py`, `src/vigilia/domain/auth/__init__.py`, `src/vigilia/domain/governance.py`, `src/vigilia/infra/db/__init__.py`
   - used by: `src/vigilia/api/main.py`
@@ -311,8 +294,7 @@ tests -> ml  (13)
   - used by: `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/routers/ledger.py`, `src/vigilia/api/v1/schemas/alerts.py`
 - `src/vigilia/api/v1/security.py`: Who is calling, and may they: the session cookie and permission checks.
   - uses: `src/vigilia/domain/audit/__init__.py`, `src/vigilia/domain/auth/__init__.py`, `src/vigilia/infra/db/__init__.py`
-  - used by: `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/routers/analytics.py`, `src/vigilia/api/v1/routers/audit.py`, `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/api/v1/routers/governance.py`, `src/vigilia/api/v1/routers/graph.py`, `src/vigilia/api/v1/routers/ingest.py`, `src/vigilia/api/v1/routers/ledger.py`
-  - used by: `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/routers/analytics.py`, `src/vigilia/api/v1/routers/audit.py`, `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/api/v1/routers/graph.py`, `src/vigilia/api/v1/routers/ingest.py`, `src/vigilia/api/v1/routers/investigators.py`, `src/vigilia/api/v1/routers/ledger.py`
+  - used by: `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/routers/analytics.py`, `src/vigilia/api/v1/routers/audit.py`, `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/api/v1/routers/governance.py`, `src/vigilia/api/v1/routers/graph.py`, `src/vigilia/api/v1/routers/ingest.py`, `src/vigilia/api/v1/routers/investigators.py`, `src/vigilia/api/v1/routers/ledger.py`, `tests/integration/test_mfa_sso_postgres.py`
 
 ### src/vigilia/domain
 
@@ -320,27 +302,22 @@ tests -> ml  (13)
   - used by: `src/vigilia/infra/db/alerts_repo.py`
 - `src/vigilia/domain/alerts/__init__.py`: Defines core alert domain enums, SLA durations, and severity mapping helpers.
   - uses: `src/vigilia/domain/audit/__init__.py`, `src/vigilia/domain/ledger/__init__.py`
-  - used by: `scripts/run_detector.py`, `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/routers/governance.py`, `src/vigilia/api/v1/schemas/alerts.py`, `src/vigilia/domain/governance.py`, `src/vigilia/infra/db/alerts_repo.py`
-  - used by: `scripts/run_detector.py`, `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/routers/investigators.py`, `src/vigilia/api/v1/schemas/alerts.py`, `src/vigilia/domain/investigators/__init__.py`, `src/vigilia/infra/db/alerts_repo.py`, `src/vigilia/infra/db/investigators_repo.py`
-  - used by: `scripts/run_detector.py`, `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/schemas/alerts.py`, `src/vigilia/infra/db/alerts_repo.py`, `src/vigilia/ml/training/transaction_evaluation.py`
+  - used by: `scripts/run_detector.py`, `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/routers/governance.py`, `src/vigilia/api/v1/routers/investigators.py`, `src/vigilia/api/v1/schemas/alerts.py`, `src/vigilia/domain/governance.py`, `src/vigilia/domain/investigators/__init__.py`, `src/vigilia/infra/db/alerts_repo.py`, `src/vigilia/infra/db/investigators_repo.py`, `src/vigilia/ml/training/transaction_evaluation.py`, `tests/integration/test_governance_postgres.py`, `tests/unit/test_governance_router.py`
 - `src/vigilia/domain/alerts/rules.py`: Defines AML detection rule constants, thresholds, and finding builder helpers.
-  - used by: `scripts/run_detector.py`, `src/vigilia/infra/db/alerts_repo.py`, `src/vigilia/ml/training/transaction_evaluation.py`
+  - used by: `scripts/run_detector.py`, `src/vigilia/infra/db/alerts_repo.py`, `src/vigilia/ml/training/transaction_evaluation.py`, `tests/integration/test_governance_postgres.py`
 - `src/vigilia/domain/analytics/__init__.py`: Ledger analytics: the Overview, risk map and risk trend read side.
   - uses: `src/vigilia/domain/ledger/__init__.py`
   - used by: `src/vigilia/api/v1/routers/analytics.py`, `src/vigilia/api/v1/schemas/analytics.py`, `src/vigilia/infra/db/analytics_repo.py`
 - `src/vigilia/domain/audit/__init__.py`: The audit trail: what is recorded, and how its hash chain is built and checked.
-  - used by: `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/routers/audit.py`, `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/api/v1/routers/governance.py`, `src/vigilia/api/v1/schemas/audit.py`, `src/vigilia/api/v1/security.py`, `src/vigilia/domain/alerts/__init__.py`, `src/vigilia/domain/auth/__init__.py`, `src/vigilia/domain/governance.py`, `src/vigilia/infra/db/alerts_repo.py`, `src/vigilia/infra/db/audit_repo.py`, `src/vigilia/infra/db/auth_repo.py`, `src/vigilia/infra/db/governance_repo.py`, `src/vigilia/infra/db/users.py`
+  - used by: `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/routers/audit.py`, `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/api/v1/routers/governance.py`, `src/vigilia/api/v1/schemas/audit.py`, `src/vigilia/api/v1/security.py`, `src/vigilia/domain/alerts/__init__.py`, `src/vigilia/domain/auth/__init__.py`, `src/vigilia/domain/governance.py`, `src/vigilia/infra/db/alerts_repo.py`, `src/vigilia/infra/db/audit_repo.py`, `src/vigilia/infra/db/auth_repo.py`, `src/vigilia/infra/db/governance_repo.py`, `src/vigilia/infra/db/users.py`, `tests/integration/test_governance_postgres.py`, `tests/integration/test_mfa_sso_postgres.py`, `tests/smoke/test_mfa_sso_smoke.py`, `tests/unit/test_governance_router.py`
 - `src/vigilia/domain/auth/__init__.py`: Authentication and authorization rules, independent of storage and HTTP.
-  - uses: `src/vigilia/domain/audit/__init__.py`
-  - used by: `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/routers/analytics.py`, `src/vigilia/api/v1/routers/audit.py`, `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/api/v1/routers/governance.py`, `src/vigilia/api/v1/routers/graph.py`, `src/vigilia/api/v1/routers/ingest.py`, `src/vigilia/api/v1/routers/ledger.py`, `src/vigilia/api/v1/schemas/auth.py`, `src/vigilia/api/v1/security.py`, `src/vigilia/infra/db/auth_repo.py`, `src/vigilia/infra/db/users.py`, `src/vigilia/infra/login_attempts.py`
+  - uses: `src/vigilia/domain/audit/__init__.py`, `src/vigilia/domain/auth/factors.py`
+  - used by: `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/routers/analytics.py`, `src/vigilia/api/v1/routers/audit.py`, `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/api/v1/routers/governance.py`, `src/vigilia/api/v1/routers/graph.py`, `src/vigilia/api/v1/routers/ingest.py`, `src/vigilia/api/v1/routers/investigators.py`, `src/vigilia/api/v1/routers/ledger.py`, `src/vigilia/api/v1/schemas/auth.py`, `src/vigilia/api/v1/security.py`, `src/vigilia/infra/db/auth_repo.py`, `src/vigilia/infra/db/investigators_repo.py`, `src/vigilia/infra/db/users.py`, `src/vigilia/infra/login_attempts.py`, `tests/integration/test_mfa_sso_postgres.py`, `tests/unit/test_governance_router.py`
+- `src/vigilia/domain/auth/factors.py`: Defines authenticator state and verifies time-based codes.
+  - used by: `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/domain/auth/__init__.py`, `src/vigilia/infra/db/auth_repo.py`, `tests/integration/test_mfa_sso_postgres.py`, `tests/smoke/test_mfa_sso_smoke.py`, `tests/unit/test_totp.py`
 - `src/vigilia/domain/governance.py`: Defines rule and SAR records, report evidence validation and filing state.
   - uses: `src/vigilia/domain/alerts/__init__.py`, `src/vigilia/domain/audit/__init__.py`
-  - used by: `src/vigilia/api/v1/routers/governance.py`, `src/vigilia/infra/db/governance_repo.py`
-  - used by: `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/routers/analytics.py`, `src/vigilia/api/v1/routers/audit.py`, `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/api/v1/routers/graph.py`, `src/vigilia/api/v1/routers/ingest.py`, `src/vigilia/api/v1/routers/investigators.py`, `src/vigilia/api/v1/routers/ledger.py`, `src/vigilia/api/v1/schemas/auth.py`, `src/vigilia/api/v1/security.py`, `src/vigilia/infra/db/auth_repo.py`, `src/vigilia/infra/db/investigators_repo.py`, `src/vigilia/infra/db/users.py`, `src/vigilia/infra/login_attempts.py`
-  - uses: `src/vigilia/domain/audit/__init__.py`, `src/vigilia/domain/auth/factors.py`
-  - used by: `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/routers/analytics.py`, `src/vigilia/api/v1/routers/audit.py`, `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/api/v1/routers/graph.py`, `src/vigilia/api/v1/routers/ingest.py`, `src/vigilia/api/v1/routers/ledger.py`, `src/vigilia/api/v1/schemas/auth.py`, `src/vigilia/api/v1/security.py`, `src/vigilia/infra/db/auth_repo.py`, `src/vigilia/infra/db/users.py`, `src/vigilia/infra/login_attempts.py`
-- `src/vigilia/domain/auth/factors.py`: Defines authenticator state and verifies time-based codes.
-  - used by: `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/domain/auth/__init__.py`, `src/vigilia/infra/db/auth_repo.py`
+  - used by: `src/vigilia/api/v1/routers/governance.py`, `src/vigilia/infra/db/governance_repo.py`, `tests/integration/test_governance_postgres.py`, `tests/unit/test_governance_domain.py`, `tests/unit/test_governance_router.py`
 - `src/vigilia/domain/graph/__init__.py`: Transaction graph domain interfaces , no driver imports here (see infra/graph).
 - `src/vigilia/domain/graph/ledger.py`: Defines the sync and tiered transfer graph protocols and results.
   - uses: `src/vigilia/domain/graph/query.py`
@@ -359,13 +336,12 @@ tests -> ml  (13)
 ### src/vigilia/infra
 
 - `src/vigilia/infra/__init__.py`: Infra layer , the only layer allowed to import psycopg2, boto3, etc.
+  - used by: `tests/oidc_fake.py`
 - `src/vigilia/infra/auth_crypto.py`: Loads authenticator encryption and OIDC configuration from deployment secrets.
-  - used by: `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/infra/oidc.py`
+  - used by: `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/infra/oidc.py`, `tests/unit/test_oidc.py`
 - `src/vigilia/infra/db/__init__.py`: Postgres access. The get_* factories are the only way application code.
-  - uses: `src/vigilia/infra/db/alerts_repo.py`, `src/vigilia/infra/db/analytics_repo.py`, `src/vigilia/infra/db/audit_repo.py`, `src/vigilia/infra/db/auth_repo.py`, `src/vigilia/infra/db/config.py`, `src/vigilia/infra/db/governance_repo.py`, `src/vigilia/infra/db/ledger_repo.py`, `src/vigilia/infra/db/pool.py`
-  - used by: `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/routers/analytics.py`, `src/vigilia/api/v1/routers/audit.py`, `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/api/v1/routers/governance.py`, `src/vigilia/api/v1/routers/ledger.py`, `src/vigilia/api/v1/security.py`, `src/vigilia/infra/db/users.py`
-  - uses: `src/vigilia/infra/db/alerts_repo.py`, `src/vigilia/infra/db/analytics_repo.py`, `src/vigilia/infra/db/audit_repo.py`, `src/vigilia/infra/db/auth_repo.py`, `src/vigilia/infra/db/config.py`, `src/vigilia/infra/db/investigators_repo.py`, `src/vigilia/infra/db/ledger_repo.py`, `src/vigilia/infra/db/pool.py`
-  - used by: `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/routers/analytics.py`, `src/vigilia/api/v1/routers/audit.py`, `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/api/v1/routers/investigators.py`, `src/vigilia/api/v1/routers/ledger.py`, `src/vigilia/api/v1/security.py`, `src/vigilia/infra/db/users.py`
+  - uses: `src/vigilia/infra/db/alerts_repo.py`, `src/vigilia/infra/db/analytics_repo.py`, `src/vigilia/infra/db/audit_repo.py`, `src/vigilia/infra/db/auth_repo.py`, `src/vigilia/infra/db/config.py`, `src/vigilia/infra/db/governance_repo.py`, `src/vigilia/infra/db/investigators_repo.py`, `src/vigilia/infra/db/ledger_repo.py`, `src/vigilia/infra/db/pool.py`
+  - used by: `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/routers/analytics.py`, `src/vigilia/api/v1/routers/audit.py`, `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/api/v1/routers/governance.py`, `src/vigilia/api/v1/routers/investigators.py`, `src/vigilia/api/v1/routers/ledger.py`, `src/vigilia/api/v1/security.py`, `src/vigilia/infra/db/users.py`, `tests/integration/test_governance_postgres.py`, `tests/integration/test_mfa_sso_postgres.py`, `tests/unit/test_governance_router.py`
 - `src/vigilia/infra/db/alerts_repo.py`: Implements PostgreSQL queries and repository logic for alerts and ledger scanning.
   - uses: `src/vigilia/domain/__init__.py`, `src/vigilia/domain/alerts/__init__.py`, `src/vigilia/domain/alerts/rules.py`, `src/vigilia/domain/audit/__init__.py`, `src/vigilia/domain/ledger/__init__.py`, `src/vigilia/infra/db/audit_repo.py`, `src/vigilia/infra/db/ledger_repo.py`, `src/vigilia/infra/db/loader.py`, `src/vigilia/infra/db/pool.py`
   - used by: `scripts/run_detector.py`, `src/vigilia/infra/db/__init__.py`, `src/vigilia/infra/db/governance_repo.py`
@@ -374,18 +350,18 @@ tests -> ml  (13)
   - used by: `src/vigilia/infra/db/__init__.py`, `src/vigilia/infra/db/investigators_repo.py`
 - `src/vigilia/infra/db/audit_repo.py`: PostgresAuditLog: domain.audit.AuditLog on the audit_events table.
   - uses: `src/vigilia/domain/audit/__init__.py`, `src/vigilia/infra/db/pool.py`
-  - used by: `src/vigilia/infra/db/__init__.py`, `src/vigilia/infra/db/alerts_repo.py`, `src/vigilia/infra/db/auth_repo.py`, `src/vigilia/infra/db/governance_repo.py`
+  - used by: `src/vigilia/infra/db/__init__.py`, `src/vigilia/infra/db/alerts_repo.py`, `src/vigilia/infra/db/auth_repo.py`, `src/vigilia/infra/db/governance_repo.py`, `tests/integration/test_governance_postgres.py`
 - `src/vigilia/infra/db/auth_repo.py`: PostgresAuthStore: domain.auth.AuthStore on users, roles and sessions.
   - uses: `src/vigilia/domain/audit/__init__.py`, `src/vigilia/domain/auth/__init__.py`, `src/vigilia/domain/auth/factors.py`, `src/vigilia/infra/db/audit_repo.py`, `src/vigilia/infra/db/pool.py`
   - used by: `src/vigilia/infra/db/__init__.py`
 - `src/vigilia/infra/db/config.py`: Where the Postgres database is.
-  - used by: `scripts/run_detector.py`, `src/vigilia/infra/db/__init__.py`, `src/vigilia/infra/db/loader.py`, `src/vigilia/infra/db/migrate.py`
+  - used by: `scripts/run_detector.py`, `scripts/sync_ledger_to_memgraph.py`, `src/vigilia/infra/db/__init__.py`, `src/vigilia/infra/db/loader.py`, `src/vigilia/infra/db/migrate.py`, `src/vigilia/infra/graph/__init__.py`, `tests/integration/test_governance_postgres.py`, `tests/integration/test_ledger_graph_sync_integration.py`, `tests/integration/test_mfa_sso_postgres.py`
 - `src/vigilia/infra/db/governance_repo.py`: Persists rules and SARs with live alert counts and transactional audit records.
   - uses: `src/vigilia/domain/audit/__init__.py`, `src/vigilia/domain/governance.py`, `src/vigilia/infra/db/alerts_repo.py`, `src/vigilia/infra/db/audit_repo.py`, `src/vigilia/infra/db/pool.py`
+  - used by: `src/vigilia/infra/db/__init__.py`, `tests/integration/test_governance_postgres.py`
 - `src/vigilia/infra/db/investigators_repo.py`: Postgres repository aggregating active investigator workload and SLA breaches.
   - uses: `src/vigilia/domain/alerts/__init__.py`, `src/vigilia/domain/auth/__init__.py`, `src/vigilia/domain/investigators/__init__.py`, `src/vigilia/infra/db/analytics_repo.py`, `src/vigilia/infra/db/pool.py`
   - used by: `src/vigilia/infra/db/__init__.py`
-  - used by: `scripts/run_detector.py`, `scripts/sync_ledger_to_memgraph.py`, `src/vigilia/infra/db/__init__.py`, `src/vigilia/infra/db/loader.py`, `src/vigilia/infra/db/migrate.py`, `src/vigilia/infra/graph/__init__.py`, `tests/integration/test_ledger_graph_sync_integration.py`
 - `src/vigilia/infra/db/ledger_repo.py`: Postgres implementation of domain.ledger.LedgerReader.
   - uses: `src/vigilia/domain/ledger/__init__.py`
   - used by: `src/vigilia/infra/db/__init__.py`, `src/vigilia/infra/db/alerts_repo.py`, `src/vigilia/infra/db/analytics_repo.py`
@@ -394,7 +370,7 @@ tests -> ml  (13)
   - used by: `scripts/load_bank_data_postgres.py`, `src/vigilia/infra/db/alerts_repo.py`
 - `src/vigilia/infra/db/migrate.py`: Apply the Alembic migrations in infra/db/migrations.
   - uses: `src/vigilia/infra/db/config.py`
-  - used by: `scripts/run_detector.py`, `src/vigilia/infra/db/loader.py`
+  - used by: `scripts/run_detector.py`, `src/vigilia/infra/db/loader.py`, `tests/integration/test_governance_postgres.py`, `tests/integration/test_mfa_sso_postgres.py`
 - `src/vigilia/infra/db/migrations/env.py`: Alembic environment: online mode only, raw-SQL migrations (no ORM metadata).
 - `src/vigilia/infra/db/migrations/versions/0001_ledger.py`: Ledger: customers, accounts and the append-only transaction event log.
 - `src/vigilia/infra/db/migrations/versions/0002_ledger_rollups.py`: Ledger rollups: daily transaction totals and per-customer activity.
@@ -404,8 +380,7 @@ tests -> ml  (13)
 - `src/vigilia/infra/db/migrations/versions/0006_reports_rules.py`: Creates the rule library and SAR register and seeds detector metadata.
 - `src/vigilia/infra/db/migrations/versions/0007_auth_mfa_sso.py`: Adds role MFA policy, encrypted authenticators, sign-in challenges and linked OIDC identities.
 - `src/vigilia/infra/db/pool.py`: Read-write Postgres connections for auth and the audit log.
-  - used by: `src/vigilia/infra/db/__init__.py`, `src/vigilia/infra/db/alerts_repo.py`, `src/vigilia/infra/db/audit_repo.py`, `src/vigilia/infra/db/auth_repo.py`, `src/vigilia/infra/db/governance_repo.py`
-  - used by: `src/vigilia/infra/db/__init__.py`, `src/vigilia/infra/db/alerts_repo.py`, `src/vigilia/infra/db/audit_repo.py`, `src/vigilia/infra/db/auth_repo.py`, `src/vigilia/infra/db/investigators_repo.py`
+  - used by: `src/vigilia/infra/db/__init__.py`, `src/vigilia/infra/db/alerts_repo.py`, `src/vigilia/infra/db/audit_repo.py`, `src/vigilia/infra/db/auth_repo.py`, `src/vigilia/infra/db/governance_repo.py`, `src/vigilia/infra/db/investigators_repo.py`, `tests/integration/test_governance_postgres.py`, `tests/integration/test_mfa_sso_postgres.py`
 - `src/vigilia/infra/db/rollups.py`: Incremental maintenance of the ledger rollups (migration 0002).
   - used by: `src/vigilia/infra/db/loader.py`
 - `src/vigilia/infra/db/users.py`: Create a dashboard user. There is no default account and no sign-up page:.
@@ -437,12 +412,12 @@ tests -> ml  (13)
   - used by: `src/vigilia/infra/llm/__init__.py`
 - `src/vigilia/infra/login_attempts.py`: Tracks and expires failed login attempts in memory with thread safety.
   - uses: `src/vigilia/domain/auth/__init__.py`
-  - used by: `src/vigilia/api/v1/routers/auth.py`
+  - used by: `src/vigilia/api/v1/routers/auth.py`, `tests/integration/test_mfa_sso_postgres.py`
 - `src/vigilia/infra/oidc.py`: Builds OIDC requests and validates signed ID tokens against provider JWKS.
   - uses: `src/vigilia/infra/auth_crypto.py`
-  - used by: `src/vigilia/api/v1/routers/auth.py`
+  - used by: `src/vigilia/api/v1/routers/auth.py`, `tests/oidc_fake.py`, `tests/unit/test_oidc.py`
 - `src/vigilia/infra/passwords.py`: Argon2id password hashing: domain.auth.PasswordHasher.
-  - used by: `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/infra/db/users.py`
+  - used by: `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/infra/db/users.py`, `tests/integration/test_mfa_sso_postgres.py`
 - `src/vigilia/infra/storage/__init__.py`: Empty package initialization file for the storage infrastructure module.
 
 ### src/vigilia/ml
@@ -509,27 +484,48 @@ tests -> ml  (13)
 - `src/vigilia/shared/logging.py`: Provides a helper function to retrieve named standard Python loggers.
   - used by: `src/vigilia/api/main.py`
 
+### tests
+
+- `tests/oidc_fake.py`: Provides an in-process OIDC provider with signed ID tokens and JWKS.
+  - uses: `src/vigilia/infra/__init__.py`, `src/vigilia/infra/oidc.py`
+
 ### tests/integration
 
+- `tests/integration/test_governance_postgres.py`: Verifies rule counts, SAR persistence and audit atomicity in isolated Postgres schemas.
+  - uses: `src/vigilia/domain/alerts/__init__.py`, `src/vigilia/domain/alerts/rules.py`, `src/vigilia/domain/audit/__init__.py`, `src/vigilia/domain/governance.py`, `src/vigilia/infra/db/__init__.py`, `src/vigilia/infra/db/audit_repo.py`, `src/vigilia/infra/db/config.py`, `src/vigilia/infra/db/governance_repo.py`, `src/vigilia/infra/db/migrate.py`, `src/vigilia/infra/db/pool.py`
 - `tests/integration/test_ledger_graph_sync_integration.py`: Verifies restart, backfill, eviction, and replacement against isolated Postgres and Memgraph data.
   - uses: `src/vigilia/infra/db/config.py`, `src/vigilia/infra/graph/__init__.py`, `src/vigilia/infra/graph/ledger_sync.py`
+- `tests/integration/test_mfa_sso_postgres.py`: Verifies authentication migration, factor replay and OIDC linking in isolated Postgres schemas.
+  - uses: `src/vigilia/api/main.py`, `src/vigilia/api/v1/routers/__init__.py`, `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/api/v1/security.py`, `src/vigilia/domain/audit/__init__.py`, `src/vigilia/domain/auth/__init__.py`, `src/vigilia/domain/auth/factors.py`, `src/vigilia/infra/db/__init__.py`, `src/vigilia/infra/db/config.py`, `src/vigilia/infra/db/migrate.py`, `src/vigilia/infra/db/pool.py`, `src/vigilia/infra/login_attempts.py`, `src/vigilia/infra/passwords.py`
+- `tests/integration/test_transaction_gnn_integration.py`: Benchmarks a generated dataset and verifies registry and checkpoint round trips.
+  - uses: `src/vigilia/ml/graph/temporal.py`, `src/vigilia/ml/models/transaction_gnn.py`, `src/vigilia/ml/registry/__init__.py`, `src/vigilia/ml/synthetic/config.py`, `src/vigilia/ml/synthetic/generate.py`, `src/vigilia/ml/training/benchmark_gnn.py`
 
 ### tests/smoke
 
+- `tests/smoke/test_governance_smoke.py`: Checks application startup and the rule and SAR OpenAPI routes.
+  - uses: `src/vigilia/api/main.py`
 - `tests/smoke/test_ledger_graph_sync_smoke.py`: Exercises the sync CLI with a mocked job.
   - uses: `src/vigilia/domain/graph/ledger.py`
+- `tests/smoke/test_mfa_sso_smoke.py`: Exercises enrolment, sign-in and SSO through application routes and cookies.
+  - uses: `src/vigilia/api/main.py`, `src/vigilia/api/v1/routers/__init__.py`, `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/domain/audit/__init__.py`, `src/vigilia/domain/auth/factors.py`
+- `tests/smoke/test_transaction_gnn_smoke.py`: Starts the benchmark CLI and exercises a causal graph forward pass and optimizer update.
+  - uses: `src/vigilia/ml/models/transaction_gnn.py`
 
 ### tests/unit
 
-- `tests/unit/test_ledger_graph_sync.py`: Covers checkpoint validation, batch writes, and graph routing with mocked services.
-  - uses: `src/vigilia/domain/graph/query.py`, `src/vigilia/infra/graph/__init__.py`, `src/vigilia/infra/graph/ledger_sync.py`
-- `tests/integration/test_transaction_gnn_integration.py`: Benchmarks a generated dataset and verifies registry and checkpoint round trips.
-  - uses: `src/vigilia/ml/graph/temporal.py`, `src/vigilia/ml/models/transaction_gnn.py`, `src/vigilia/ml/registry/__init__.py`, `src/vigilia/ml/synthetic/config.py`, `src/vigilia/ml/synthetic/generate.py`, `src/vigilia/ml/training/benchmark_gnn.py`
-- `tests/smoke/test_transaction_gnn_smoke.py`: Starts the benchmark CLI and exercises a causal graph forward pass and optimizer update.
-  - uses: `src/vigilia/ml/models/transaction_gnn.py`
 - `tests/unit/test_benchmark_gnn.py`: Checks the bounded preset, row limit, snapshot cutoff and leakage reporting with mocked training.
   - uses: `src/vigilia/ml/synthetic/config.py`
+- `tests/unit/test_governance_domain.py`: Checks SAR source evidence, identifiers and filing state.
+  - uses: `src/vigilia/domain/governance.py`
+- `tests/unit/test_governance_router.py`: Checks rule and SAR HTTP contracts and audit context using fake stores.
+  - uses: `src/vigilia/api/main.py`, `src/vigilia/domain/alerts/__init__.py`, `src/vigilia/domain/audit/__init__.py`, `src/vigilia/domain/auth/__init__.py`, `src/vigilia/domain/governance.py`, `src/vigilia/infra/db/__init__.py`
+- `tests/unit/test_ledger_graph_sync.py`: Covers checkpoint validation, batch writes, and graph routing with mocked services.
+  - uses: `src/vigilia/domain/graph/query.py`, `src/vigilia/infra/graph/__init__.py`, `src/vigilia/infra/graph/ledger_sync.py`
+- `tests/unit/test_oidc.py`: Checks OIDC configuration, PKCE and signed ID token validation.
+  - uses: `src/vigilia/infra/auth_crypto.py`, `src/vigilia/infra/oidc.py`
 - `tests/unit/test_temporal_transaction_graph.py`: Checks causal graph edges, feature scaling, temporal splits and input hashing.
   - uses: `src/vigilia/ml/graph/__init__.py`, `src/vigilia/ml/graph/temporal.py`
+- `tests/unit/test_totp.py`: Checks TOTP against RFC vectors, the accepted clock window and setup URI generation.
+  - uses: `src/vigilia/domain/auth/factors.py`
 - `tests/unit/test_transaction_gnn.py`: Tests masked inputs, supervision masks, alert rankings and trigger attribution.
   - uses: `src/vigilia/ml/graph/temporal.py`, `src/vigilia/ml/training/transaction_evaluation.py`, `src/vigilia/ml/training/transaction_gnn.py`

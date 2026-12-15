@@ -9,13 +9,14 @@ afterwards to get the full Elliptic graph back.
 """
 
 import importlib.util
+import os
 import sys
 from pathlib import Path
 
 import pytest
 from neo4j import GraphDatabase
 
-MEMGRAPH_URI = "bolt://localhost:7687"
+MEMGRAPH_URI = os.environ.get("MEMGRAPH_TEST_URI", "bolt://localhost:7687")
 SCRIPT_PATH = Path(__file__).resolve().parent.parent.parent / "scripts" / "load_elliptic_memgraph.py"
 
 
@@ -43,7 +44,7 @@ def memgraph_available():
 def driver(memgraph_available):
     if not memgraph_available:
         pytest.fail(
-            "Memgraph not reachable at bolt://localhost:7687. "
+            f"Memgraph not reachable at {MEMGRAPH_URI}. "
             "Start it with `docker compose up -d memgraph` before running integration tests."
         )
     d = GraphDatabase.driver(MEMGRAPH_URI)
@@ -56,7 +57,7 @@ def _dataset(path, edges):
     (path / "elliptic_txs_classes.csv").write_text("txId,class\nLT1,1\nLT2,2\nLT3,unknown\n")
     (path / "elliptic_txs_edgelist.csv").write_text("txId1,txId2\n" + "".join(f"{a},{b}\n" for a, b in edges))
     (path / "elliptic_txs_features.csv").write_text("LT1,1,0.1\nLT2,2,0.2\nLT3,49,0.3\n")
-    return ["--source-dir", str(path), "--shards", "2", "--wait", "5"]
+    return ["--source-dir", str(path), "--shards", "2", "--wait", "5", "--uri", MEMGRAPH_URI]
 
 
 def _rows(driver, query):

@@ -27,7 +27,7 @@ from vigilia.infra.graph.memgraph_client import MemgraphStore
 from vigilia.infra.graph.memgraph_query import MemgraphQueryStore
 from vigilia.infra.llm.anthropic_cypher import AnthropicCypherGenerator
 
-MEMGRAPH_URI = "bolt://localhost:7687"
+MEMGRAPH_URI = os.environ.get("MEMGRAPH_TEST_URI", "bolt://localhost:7687")
 
 
 @pytest.fixture
@@ -47,7 +47,7 @@ def memgraph_available():
 def seeded(memgraph_available):
     if not memgraph_available:
         pytest.fail(
-            "Memgraph not reachable at bolt://localhost:7687. "
+            f"Memgraph not reachable at {MEMGRAPH_URI}. "
             "Start it with `docker compose up -d memgraph` before running integration tests."
         )
     prefix = f"it-{uuid.uuid4().hex[:8]}-"
