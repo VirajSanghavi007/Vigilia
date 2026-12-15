@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -27,10 +28,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--workers", type=int, default=None, help="default: min(22, shards, cores)")
     ap.add_argument("--skip-validation", action="store_true")
+    ap.add_argument("--training-cutoff", type=date.fromisoformat)
     args = ap.parse_args(argv)
 
     cfg = get_preset(args.preset)
-    generate(cfg, args.seed, args.out, workers=args.workers, progress=lambda m: print(m, flush=True))
+    generate(cfg, args.seed, args.out, workers=args.workers, progress=lambda m: print(m, flush=True),
+             training_cutoff=args.training_cutoff)
     if args.skip_validation:
         return 0
     from vigilia.ml.synthetic.validate import validate
