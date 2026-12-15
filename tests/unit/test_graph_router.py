@@ -6,6 +6,7 @@ from unittest.mock import Mock
 
 import pytest
 from fastapi.testclient import TestClient
+from tests.auth_fakes import FakeAuditLog
 from tests.conftest import make_principal
 
 from vigilia.api.main import app
@@ -23,6 +24,7 @@ from vigilia.domain.graph.query import (
     QueryFailed,
     QueryResult,
 )
+from vigilia.infra.db import get_audit_log
 from vigilia.infra.graph import get_graph_query_store, get_ledger_graph_reader
 from vigilia.infra.llm import get_cypher_generator
 
@@ -123,10 +125,13 @@ def test_transfers_requires_ledger_permission_and_passes_only_valid_ranges(clien
     reader = Mock()
     reader.transfers.return_value = TransferGraph("cold", RESULT)
     app.dependency_overrides[get_ledger_graph_reader] = lambda: reader
+    audit = FakeAuditLog()
+    app.dependency_overrides[get_audit_log] = lambda: audit
     start = "2025-01-01T00:00:00Z"
     end = "2025-01-03T00:00:00Z"
     params = {"start": start, "end": end, "limit": 2}
     assert c.get("/v1/graph/transfers", params=params).status_code == 403
+    assert len(audit.events) == 1
     app.dependency_overrides[current_principal] = lambda: make_principal(GRAPH_READ, LEDGER_READ)
     assert c.get("/v1/graph/transfers", params={**params, "end": start}).status_code == 400
     assert c.get("/v1/graph/transfers", params={**params, "limit": 201}).status_code == 422

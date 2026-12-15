@@ -118,7 +118,7 @@ jobs:
         run: |
           mkdir -p data/syndata/csv_shards
           docker run -d --name memgraph-test -p 7687:7687 \
-            -v "$PWD/data/syndata/csv_shards:/csv_shards:ro" memgraph/memgraph:2.22.0
+            -v "$PWD/data/syndata/csv_shards:/csv_shards:ro" memgraph/memgraph-mage:3.14.0
           for i in $(seq 1 30); do
             docker exec memgraph-test bash -c "echo 'RETURN 1;' | mgconsole" && break
             sleep 1

@@ -23,7 +23,7 @@ At Vigilia's current scale (one modular-monolith FastAPI service, one React SPA 
 - **`frontend` (`nginx:1.27-alpine`, non-root)**: Serves the compiled Vite bundle (`dist/`) on port `8080` (bound only to `127.0.0.1`), handles SPA fallback routing, and proxies `/v1/` and `/health` to `http://backend:8000` with `X-Forwarded-Proto` preserved.
 - **`backend` (`python:3.13-slim`, non-root)**: Multi-stage image built with `uv sync --locked --no-dev --no-editable` (no dev dependencies, no `torch`/`wandb` ML training bloat). Runs `uvicorn` with `--proxy-headers` on internal port `8000` (not published to the host).
 - **`postgres` (`postgres:16`)**: Internal network only, `shm_size: 1gb`, persisted in named volume `postgres_data`.
-- **`memgraph` (`memgraph/memgraph:2.22.0`)**: Internal network only, persisted in named volume `memgraph_data`.
+- **`memgraph` (`memgraph/memgraph-mage:3.14.0`)**: Internal network only, persisted in named volume `memgraph_data`.
 
 ---
 

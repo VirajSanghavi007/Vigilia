@@ -21,7 +21,7 @@ services:
       - vigilia_net
 
   memgraph:
-    image: memgraph/memgraph:2.22.0
+    image: memgraph/memgraph-mage:3.14.0
     restart: unless-stopped
     volumes:
       - memgraph_data:/var/lib/memgraph
