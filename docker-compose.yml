@@ -1,3 +1,5 @@
+name: vigilia
+
 services:
   memgraph:
     # memgraph-mage (not plain memgraph) bundles the MAGE algorithm
