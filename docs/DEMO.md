@@ -12,6 +12,8 @@ scripts/demo_up.ps1
 
 This starts Docker Postgres and Memgraph, runs Alembic migrations, loads the dev dataset if empty, runs the rule-based detector, starts the backend on `:8000`, and starts the dashboard on `http://localhost:5173`. Open `http://localhost:5173` and sign in with your own user. When finished, stop the stack with `scripts/demo_down.ps1`.
 
+To share the demo with someone remote, run `scripts/demo_tunnel.ps1` after `demo_up.ps1`. It opens a Cloudflare quick tunnel (no account needed) and prints a public `https://<random>.trycloudflare.com` link to the dashboard on this laptop. The link works only while the laptop and tunnel are running, changes every time, and shows the sign-in page to anyone who has it, so share it only with the audience. `scripts/demo_down.ps1` stops the tunnel together with the backend and dashboard.
+
 ---
 
 ## Presenter Stops
