@@ -73,3 +73,7 @@ frontend/src/lib/scope.ts	Defines workspace scope types and pure filtering helpe
 frontend/src/lib/session.ts	Manages global authentication session state using an external React store.
 frontend/src/lib/theme.ts	Manages light, dark, and system theme preferences in localStorage.
 frontend/src/main.tsx	Initializes the theme and mounts the React application into the DOM.
+frontend/src/components/LedgerMeta.tsx	Shows ledger metadata such as data range and refresh time on ledger-backed pages.
+frontend/src/components/LedgerPanels.tsx	Overview and insight panels and hooks that load dashboard and risk-trend data from the analytics API.
+frontend/src/lib/analyticsApi.ts	Typed client for the /v1/analytics dashboard, risk trend, jurisdiction and search endpoints.
+frontend/src/routes.ts	Route paths and link builders shared by every page.
