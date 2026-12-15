@@ -22,6 +22,10 @@ tests -> ml  (30)
 
 ## Files
 
+### repository root
+
+- `.trivyignore.yaml`: Scopes Trivy's one accepted false positive (the `gcp-service-account` rule in the vendored `anthropic` package); read by the `docker-build` job in `.github/workflows/ci-cd.yml` and guarded by `tests/smoke/test_deploy_config_smoke.py`.
+
 ### deploy/dex
 
 - `deploy/dex/config.yaml`: Configures the local Dex issuer, test OIDC client and bcrypt-backed user for the Compose test service.

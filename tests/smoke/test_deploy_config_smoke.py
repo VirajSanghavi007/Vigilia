@@ -96,3 +96,24 @@ def test_ci_workflow_parses_and_has_no_deploy_job():
     workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "ci-cd.yml").read_text(encoding="utf-8"))
     assert "docker-build" in workflow["jobs"]
     assert "deploy" not in workflow["jobs"]
+
+
+def test_trivy_ignore_is_limited_to_the_anthropic_service_account_false_positive():
+    ignore = yaml.safe_load((ROOT / ".trivyignore.yaml").read_text(encoding="utf-8"))
+    assert set(ignore) == {"secrets"}
+    assert [entry["id"] for entry in ignore["secrets"]] == ["gcp-service-account"]
+    paths = ignore["secrets"][0]["paths"]
+    assert paths
+    assert all(re.fullmatch(r"/?app/\.venv/lib/python\*/site-packages/anthropic/\*\*", p) for p in paths)
+    workflow = yaml.safe_load((ROOT / ".github/workflows/ci-cd.yml").read_text(encoding="utf-8"))
+    trivy = next(s for s in workflow["jobs"]["docker-build"]["steps"] if s.get("name") == "Trivy vulnerability scan")
+    assert trivy["env"]["TRIVY_IGNOREFILE"] == ".trivyignore.yaml"
+    assert trivy["with"]["severity"] == "CRITICAL,HIGH"
+    assert trivy["with"]["exit-code"] == "1"
+
+
+def test_runtime_image_applies_debian_security_updates():
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    runtime = dockerfile.split("AS runtime", 1)[1]
+    assert "apt-get upgrade -y" in runtime
+    assert "rm -rf /var/lib/apt/lists/*" in runtime

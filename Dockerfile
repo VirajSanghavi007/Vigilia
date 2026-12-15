@@ -25,7 +25,10 @@ ENV PYTHONUNBUFFERED=1 \
     PATH="/app/.venv/bin:$PATH" \
     PORT=8000
 
-RUN rm -rf /usr/local/lib/python3.13/site-packages/pip* \
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* \
+    && rm -rf /usr/local/lib/python3.13/site-packages/pip* \
            /usr/local/lib/python3.13/ensurepip \
     && groupadd --system --gid 10001 vigilia \
     && useradd --system --uid 10001 --gid vigilia --create-home vigilia

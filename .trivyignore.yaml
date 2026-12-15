@@ -1,0 +1,9 @@
+secrets:
+  - id: gcp-service-account
+    paths:
+      - "app/.venv/lib/python*/site-packages/anthropic/**"
+      - "/app/.venv/lib/python*/site-packages/anthropic/**"
+    statement: >-
+      The Anthropic SDK documents its managed-agent credential field with the literal example
+      {"type": "service_account"}, which matches the GCP service-account key pattern. No key material
+      exists in these files. Only this rule is ignored, and only inside the vendored anthropic package.

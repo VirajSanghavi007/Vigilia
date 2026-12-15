@@ -220,6 +220,8 @@ Memgraph persists snapshots and WAL logs in the `memgraph_data` Docker volume (`
 
 `.github/workflows/ci-cd.yml` has no deploy job. Production CI stops after the Docker build and Trivy scan: Vigilia is not deployed to a cloud VM or a home server. To deploy, run the steps above by hand on a host you choose.
 
+The runtime image runs `apt-get upgrade` so Debian security fixes land before the `python:3.13-slim` base image picks them up; Trivy fails the build on any fixable HIGH or CRITICAL finding. `.trivyignore.yaml` holds one exception: the `gcp-service-account` secret rule inside the vendored `anthropic` package, whose docs contain the literal example `{"type": "service_account"}`. Every other secret rule still scans that package, and the rule still scans everything else. `tests/smoke/test_deploy_config_smoke.py` fails if the exception is widened.
+
 ---
 
 ## Cost Estimate (Monthly, USD)
