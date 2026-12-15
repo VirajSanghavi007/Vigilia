@@ -6,13 +6,15 @@ Regenerate after adding, removing or renaming files: `python scripts/make_index.
 ## Layer graph (arrow = imports, count = file-level imports)
 
 ```
-api -> domain  (25)
+api -> domain  (26)
 api -> infra  (11)
 api -> shared  (1)
-infra -> domain  (16)
-scripts -> domain  (2)
-scripts -> infra  (5)
+infra -> domain  (18)
+scripts -> domain  (3)
+scripts -> infra  (7)
 scripts -> ml  (3)
+tests -> domain  (2)
+tests -> infra  (5)
 ```
 
 ## Files
@@ -205,6 +207,8 @@ scripts -> ml  (3)
 - `scripts/load_elliptic_memgraph.py`: Load the full Elliptic dataset into Memgraph (what start_memgraph.bat runs).
 - `scripts/run_detector.py`: Runs alert detection against the database and selects top findings per rule.
   - uses: `src/vigilia/domain/alerts/__init__.py`, `src/vigilia/domain/alerts/rules.py`, `src/vigilia/infra/db/alerts_repo.py`, `src/vigilia/infra/db/config.py`, `src/vigilia/infra/db/migrate.py`
+- `scripts/sync_ledger_to_memgraph.py`: Runs the resumable Postgres ledger sync with a configurable hot window.
+  - uses: `src/vigilia/domain/graph/ledger.py`, `src/vigilia/infra/db/config.py`, `src/vigilia/infra/graph/ledger_sync.py`
 
 ### src/vigilia
 
@@ -232,7 +236,7 @@ scripts -> ml  (3)
   - uses: `src/vigilia/api/v1/schemas/auth.py`, `src/vigilia/api/v1/security.py`, `src/vigilia/domain/audit/__init__.py`, `src/vigilia/domain/auth/__init__.py`, `src/vigilia/infra/db/__init__.py`, `src/vigilia/infra/login_attempts.py`, `src/vigilia/infra/passwords.py`
   - used by: `src/vigilia/api/main.py`
 - `src/vigilia/api/v1/routers/graph.py`: Graph explorer endpoints behind the dashboard's Investigations page.
-  - uses: `src/vigilia/api/v1/schemas/graph.py`, `src/vigilia/api/v1/security.py`, `src/vigilia/domain/auth/__init__.py`, `src/vigilia/domain/graph/query.py`, `src/vigilia/infra/graph/__init__.py`, `src/vigilia/infra/llm/__init__.py`
+  - uses: `src/vigilia/api/v1/schemas/graph.py`, `src/vigilia/api/v1/security.py`, `src/vigilia/domain/auth/__init__.py`, `src/vigilia/domain/graph/ledger.py`, `src/vigilia/domain/graph/query.py`, `src/vigilia/infra/graph/__init__.py`, `src/vigilia/infra/llm/__init__.py`
   - used by: `src/vigilia/api/main.py`
 - `src/vigilia/api/v1/routers/ingest.py`: Live transaction-ingestion endpoint.
   - uses: `src/vigilia/api/v1/schemas/ingest.py`, `src/vigilia/api/v1/security.py`, `src/vigilia/domain/auth/__init__.py`, `src/vigilia/domain/graph/store.py`, `src/vigilia/infra/graph/__init__.py`
@@ -284,8 +288,11 @@ scripts -> ml  (3)
   - uses: `src/vigilia/domain/audit/__init__.py`
   - used by: `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/routers/analytics.py`, `src/vigilia/api/v1/routers/audit.py`, `src/vigilia/api/v1/routers/auth.py`, `src/vigilia/api/v1/routers/graph.py`, `src/vigilia/api/v1/routers/ingest.py`, `src/vigilia/api/v1/routers/ledger.py`, `src/vigilia/api/v1/schemas/auth.py`, `src/vigilia/api/v1/security.py`, `src/vigilia/infra/db/auth_repo.py`, `src/vigilia/infra/db/users.py`, `src/vigilia/infra/login_attempts.py`
 - `src/vigilia/domain/graph/__init__.py`: Transaction graph domain interfaces , no driver imports here (see infra/graph).
+- `src/vigilia/domain/graph/ledger.py`: Defines the sync and tiered transfer graph protocols and results.
+  - uses: `src/vigilia/domain/graph/query.py`
+  - used by: `scripts/sync_ledger_to_memgraph.py`, `src/vigilia/api/v1/routers/graph.py`, `src/vigilia/infra/graph/ledger_sync.py`, `tests/smoke/test_ledger_graph_sync_smoke.py`
 - `src/vigilia/domain/graph/query.py`: Read-only graph exploration: natural-language questions to Cypher.
-  - used by: `src/vigilia/api/v1/routers/graph.py`, `src/vigilia/api/v1/schemas/graph.py`, `src/vigilia/infra/graph/memgraph_query.py`, `src/vigilia/infra/llm/anthropic_cypher.py`
+  - used by: `src/vigilia/api/v1/routers/graph.py`, `src/vigilia/api/v1/schemas/graph.py`, `src/vigilia/domain/graph/ledger.py`, `src/vigilia/infra/graph/ledger_sync.py`, `src/vigilia/infra/graph/memgraph_query.py`, `src/vigilia/infra/llm/anthropic_cypher.py`, `tests/unit/test_ledger_graph_sync.py`
 - `src/vigilia/domain/graph/store.py`: GraphStore interface , what the graph backend must support, not how.
   - used by: `src/vigilia/api/v1/routers/ingest.py`, `src/vigilia/api/v1/schemas/ingest.py`, `src/vigilia/infra/graph/memgraph_client.py`
 - `src/vigilia/domain/ledger/__init__.py`: Ledger read side: the bank's customers and its transaction event log.
@@ -311,7 +318,7 @@ scripts -> ml  (3)
   - uses: `src/vigilia/domain/audit/__init__.py`, `src/vigilia/domain/auth/__init__.py`, `src/vigilia/infra/db/audit_repo.py`, `src/vigilia/infra/db/pool.py`
   - used by: `src/vigilia/infra/db/__init__.py`
 - `src/vigilia/infra/db/config.py`: Where the Postgres database is.
-  - used by: `scripts/run_detector.py`, `src/vigilia/infra/db/__init__.py`, `src/vigilia/infra/db/loader.py`, `src/vigilia/infra/db/migrate.py`
+  - used by: `scripts/run_detector.py`, `scripts/sync_ledger_to_memgraph.py`, `src/vigilia/infra/db/__init__.py`, `src/vigilia/infra/db/loader.py`, `src/vigilia/infra/db/migrate.py`, `src/vigilia/infra/graph/__init__.py`, `tests/integration/test_ledger_graph_sync_integration.py`
 - `src/vigilia/infra/db/ledger_repo.py`: Postgres implementation of domain.ledger.LedgerReader.
   - uses: `src/vigilia/domain/ledger/__init__.py`
   - used by: `src/vigilia/infra/db/__init__.py`, `src/vigilia/infra/db/alerts_repo.py`, `src/vigilia/infra/db/analytics_repo.py`
@@ -335,8 +342,11 @@ scripts -> ml  (3)
   - uses: `src/vigilia/domain/audit/__init__.py`, `src/vigilia/domain/auth/__init__.py`, `src/vigilia/infra/db/__init__.py`, `src/vigilia/infra/passwords.py`
   - used by: `scripts/create_user.py`
 - `src/vigilia/infra/graph/__init__.py`: Graph store factory.
-  - uses: `src/vigilia/infra/graph/memgraph_client.py`, `src/vigilia/infra/graph/memgraph_query.py`
-  - used by: `src/vigilia/api/v1/routers/graph.py`, `src/vigilia/api/v1/routers/ingest.py`
+  - uses: `src/vigilia/infra/db/config.py`, `src/vigilia/infra/graph/ledger_sync.py`, `src/vigilia/infra/graph/memgraph_client.py`, `src/vigilia/infra/graph/memgraph_query.py`
+  - used by: `src/vigilia/api/v1/routers/graph.py`, `src/vigilia/api/v1/routers/ingest.py`, `tests/integration/test_ledger_graph_sync_integration.py`, `tests/unit/test_ledger_graph_sync.py`
+- `src/vigilia/infra/graph/ledger_sync.py`: Streams the ledger into Memgraph and routes dated transfer reads across tiers.
+  - uses: `src/vigilia/domain/graph/ledger.py`, `src/vigilia/domain/graph/query.py`
+  - used by: `scripts/sync_ledger_to_memgraph.py`, `src/vigilia/infra/graph/__init__.py`, `tests/integration/test_ledger_graph_sync_integration.py`, `tests/unit/test_ledger_graph_sync.py`
 - `src/vigilia/infra/graph/memgraph_client.py`: Memgraph-backed GraphStore.
   - uses: `src/vigilia/domain/graph/store.py`
   - used by: `src/vigilia/infra/graph/__init__.py`
@@ -409,3 +419,18 @@ scripts -> ml  (3)
 - `src/vigilia/shared/__init__.py`: Cross-cutting concerns (logging, exceptions). No dependency on any other.
 - `src/vigilia/shared/logging.py`: Provides a helper function to retrieve named standard Python loggers.
   - used by: `src/vigilia/api/main.py`
+
+### tests/integration
+
+- `tests/integration/test_ledger_graph_sync_integration.py`: Verifies restart, backfill, eviction, and replacement against isolated Postgres and Memgraph data.
+  - uses: `src/vigilia/infra/db/config.py`, `src/vigilia/infra/graph/__init__.py`, `src/vigilia/infra/graph/ledger_sync.py`
+
+### tests/smoke
+
+- `tests/smoke/test_ledger_graph_sync_smoke.py`: Exercises the sync CLI with a mocked job.
+  - uses: `src/vigilia/domain/graph/ledger.py`
+
+### tests/unit
+
+- `tests/unit/test_ledger_graph_sync.py`: Covers checkpoint validation, batch writes, and graph routing with mocked services.
+  - uses: `src/vigilia/domain/graph/query.py`, `src/vigilia/infra/graph/__init__.py`, `src/vigilia/infra/graph/ledger_sync.py`

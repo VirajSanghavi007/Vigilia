@@ -79,3 +79,9 @@ frontend/src/lib/analyticsApi.ts	Typed client for the /v1/analytics dashboard, r
 frontend/src/routes.ts	Route paths and link builders shared by every page.
 frontend/src/lib/csv.ts	Turns table rows into CSV text and downloads it as a dated vigilia-<name>.csv file.
 frontend/src/components/Notice.tsx	App-wide toast: NoticeProvider, useNotice to show a short message after a button click, useExport to download rows as CSV and confirm it.
+scripts/sync_ledger_to_memgraph.py	Runs the resumable Postgres ledger sync with a configurable hot window.
+src/vigilia/domain/graph/ledger.py	Defines the sync and tiered transfer graph protocols and results.
+src/vigilia/infra/graph/ledger_sync.py	Streams the ledger into Memgraph and routes dated transfer reads across tiers.
+tests/unit/test_ledger_graph_sync.py	Covers checkpoint validation, batch writes, and graph routing with mocked services.
+tests/integration/test_ledger_graph_sync_integration.py	Verifies restart, backfill, eviction, and replacement against isolated Postgres and Memgraph data.
+tests/smoke/test_ledger_graph_sync_smoke.py	Exercises the sync CLI with a mocked job.

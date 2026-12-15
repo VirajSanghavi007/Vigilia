@@ -1,13 +1,17 @@
 """Unit tests for the /v1/graph endpoints: fake store and generator via
 dependency_overrides, no Memgraph or Claude."""
 
+from datetime import UTC, datetime
+from unittest.mock import Mock
+
 import pytest
 from fastapi.testclient import TestClient
 from tests.conftest import make_principal
 
 from vigilia.api.main import app
 from vigilia.api.v1.security import current_principal
-from vigilia.domain.auth import GRAPH_READ
+from vigilia.domain.auth import GRAPH_READ, LEDGER_READ
+from vigilia.domain.graph.ledger import TransferGraph
 from vigilia.domain.graph.query import (
     GeneratedQuery,
     GeneratorRefused,
@@ -19,7 +23,7 @@ from vigilia.domain.graph.query import (
     QueryFailed,
     QueryResult,
 )
-from vigilia.infra.graph import get_graph_query_store
+from vigilia.infra.graph import get_graph_query_store, get_ledger_graph_reader
 from vigilia.infra.llm import get_cypher_generator
 
 SCHEMA = GraphSchema({"Transaction": 2}, {"SENT_TO": 1}, ["txId", "class"], {"illicit": 1, "licit": 1})
@@ -112,6 +116,29 @@ def test_query_rejects_writes_without_touching_the_store(client):
     assert resp.status_code == 400
     assert "read-only" in resp.json()["detail"]
     assert store.ran == []
+
+
+def test_transfers_requires_ledger_permission_and_passes_only_valid_ranges(client):
+    c, _, _ = client
+    reader = Mock()
+    reader.transfers.return_value = TransferGraph("cold", RESULT)
+    app.dependency_overrides[get_ledger_graph_reader] = lambda: reader
+    start = "2025-01-01T00:00:00Z"
+    end = "2025-01-03T00:00:00Z"
+    params = {"start": start, "end": end, "limit": 2}
+    assert c.get("/v1/graph/transfers", params=params).status_code == 403
+    app.dependency_overrides[current_principal] = lambda: make_principal(GRAPH_READ, LEDGER_READ)
+    assert c.get("/v1/graph/transfers", params={**params, "end": start}).status_code == 400
+    assert c.get("/v1/graph/transfers", params={**params, "limit": 201}).status_code == 422
+    assert c.get("/v1/graph/transfers", params={**params, "start": "2025-01-01T00:00:00"}).status_code == 422
+    reader.transfers.assert_not_called()
+    response = c.get("/v1/graph/transfers", params=params)
+    assert response.status_code == 200
+    assert response.json()["tier"] == "cold"
+    assert response.json()["graph"]["rows"] == RESULT.rows
+    reader.transfers.assert_called_once_with(datetime(2025, 1, 1, tzinfo=UTC), datetime(2025, 1, 3, tzinfo=UTC), 2)
+    reader.transfers.side_effect = GraphUnavailable("Postgres ledger is unavailable")
+    assert c.get("/v1/graph/transfers", params=params).status_code == 503
 
 
 def test_ask_rejects_a_generated_write(client):

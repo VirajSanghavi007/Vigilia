@@ -11,6 +11,9 @@ from __future__ import annotations
 import os
 from functools import lru_cache
 
+from vigilia.infra.db.config import database_url
+
+from .ledger_sync import MemgraphLedger
 from .memgraph_client import MemgraphStore
 from .memgraph_query import MemgraphQueryStore
 
@@ -34,3 +37,8 @@ def get_graph_query_store() -> MemgraphQueryStore:
     # the explorer (see memgraph_query.py). No ensure_constraints(): the
     # read side must not issue schema writes.
     return MemgraphQueryStore(os.environ.get("MEMGRAPH_URI", "bolt://localhost:7687"))
+
+
+@lru_cache
+def get_ledger_graph_reader() -> MemgraphLedger:
+    return MemgraphLedger(database_url(), os.environ.get("MEMGRAPH_URI", "bolt://127.0.0.1:7687"))
