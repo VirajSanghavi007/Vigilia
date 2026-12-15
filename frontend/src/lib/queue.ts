@@ -24,7 +24,7 @@ export function sortByPriority<T>(items: T[], rank: (item: T) => number, dir: "d
 }
 
 /** Severity first, model score as the tie-breaker. */
-export const alertRank = (a: QueueAlert) => SEVERITY_RANK[a.severity] * 1000 + a.score;
+export const alertRank = (a: Pick<QueueAlert, "severity" | "score">) => SEVERITY_RANK[a.severity] * 1000 + a.score;
 // "Due today" only lifts cases that are not already overdue; overdue cases keep stored (oldest-breach-first) order.
 export const caseRank = (c: Case) => SEVERITY_RANK[c.priority] * 1000 + (c.overdue ? 100 : c.dueToday ? 10 : 0);
 
@@ -56,7 +56,7 @@ export function percent(part: number, total: number): number {
   return total > 0 ? Math.round((part / total) * 100) : 0;
 }
 
-export function queueStats(alerts: QueueAlert[], user: string) {
+export function queueStats(alerts: Pick<QueueAlert, "severity" | "assignee" | "slaBreached">[], user: string) {
   const critical = alerts.filter((a) => a.severity === "Critical");
   const unassigned = alerts.filter((a) => !a.assignee).length;
   return {

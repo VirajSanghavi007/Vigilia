@@ -28,7 +28,6 @@ import { SessionGate } from "./components/SignInPage";
 import { Sidebar } from "./components/Sidebar";
 import { getDashboard } from "./data/mock";
 import { getAlertQueue, getCases } from "./data/queue";
-import { caseStats } from "./lib/queue";
 import { scopeOptionsFrom } from "./lib/records";
 import { scopeOfAlert, scopeOfCase, scopeOfQueueAlert, trendInRange } from "./lib/scope";
 import { roleLabel } from "./lib/authApi";
@@ -124,28 +123,10 @@ export default function App() {
       <Route element={shell}>
         <Route path={paths.overview} element={<Overview scopeOptions={scopeOptions} />} />
         <Route path={paths.alerts} element={
-          <>
-            <Header
-              title="Alert Queue"
-              subtitle="Prioritize, assign and investigate suspicious activity across all business units"
-              pill={`${d.slaBreaches} SLA breaches`}
-              refreshedMinsAgo={d.refreshedMinsAgo}
-              scopeOptions={scopeOptions}
-            />
-            <AlertQueuePage data={getAlertQueue()} cases={getCases().cases} />
-          </>
+          <AlertQueuePage data={getAlertQueue()} cases={getCases().cases} header={{ refreshedMinsAgo: r, scopeOptions }} />
         } />
         <Route path={paths.cases} element={
-          <>
-            <Header
-              title="Cases"
-              subtitle="Manage financial crime investigations, ownership and regulatory deadlines"
-              pill={`${caseStats(getCases().cases, "").overdue} overdue cases`}
-              refreshedMinsAgo={d.refreshedMinsAgo}
-              scopeOptions={scopeOptions}
-            />
-            <CasesPage data={getCases()} />
-          </>
+          <CasesPage data={getCases()} header={{ refreshedMinsAgo: r, scopeOptions }} />
         } />
         {Object.entries(pages).map(([path, p]) => (
           <Route key={path} path={path} element={

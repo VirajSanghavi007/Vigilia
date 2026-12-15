@@ -1,37 +1,79 @@
 import { useState } from "react";
 import {
-  AlertTriangle, ArrowDownUp, ArrowUpRight, Briefcase, CheckCircle2, Clock, Download, Inbox, ListChecks, NotebookPen,
+  AlertTriangle, ArrowDownUp, ArrowUpRight, Briefcase, CheckCircle2, Clock, Download, Inbox, ListChecks,
   Search, SlidersHorizontal, UserMinus, UserPlus,
 } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
-import type { AlertQueue, Case, QueueAlert } from "../data/types";
+import type { AlertQueue, Case } from "../data/types";
 import { paginate } from "../lib/alerts";
+import { alertDeadline, canUseDemoAlerts, fetchAlertRegister, toCase, toQueueAlert, type QueueAlertRow } from "../lib/alertsApi";
 import { riskBand } from "../lib/format";
+import { useSession } from "../lib/session";
 import {
   alertRank, applyFilters, caseFor, matchesQuery, queueStats, sortByPriority, toggleId, togglePage, uniqueValues,
 } from "../lib/queue";
 import { inScope, scopeOfQueueAlert } from "../lib/scope";
 import { alertPath, casePath, paths } from "../routes";
 import { useScope } from "./ScopeContext";
-import { Assignee, BulkBar, FilterSelect, QueuePager, SeverityPill, StatCards, StatusPill, Tabs } from "./QueueParts";
+import { Header } from "./Header";
+import { AlertLoadNotice, AlertNote, Assignee, BulkBar, FilterSelect, QueuePager, SeverityPill, StatCards, StatusPill, Tabs, useAlertEdits } from "./QueueParts";
+import { useApi } from "./useLedger";
 
 export const QUEUE_PAGE_SIZE = 8;
 
 type TabId = "all" | "mine" | "unassigned" | "breached" | "closed";
 
-export function AlertQueuePage({ data, cases = [] }: { data: AlertQueue; cases?: Case[] }) {
-  const { currentUser } = data;
+export function AlertQueuePage({ data, cases, header }: {
+  data: AlertQueue; cases: Case[]; header: Pick<Parameters<typeof Header>[0], "refreshedMinsAgo" | "scopeOptions">;
+}) {
+  const load = useApi("alert-queue", fetchAlertRegister);
+  const edits = useAlertEdits();
+  const session = useSession();
   const { scope } = useScope();
-  // The header scope narrows the whole queue, so the counts follow it too.
-  const alerts = data.alerts.filter((a) => inScope(scopeOfQueueAlert(a), scope));
-  const s = queueStats(alerts, currentUser);
+  const demo = load.status === "loading" || (load.status === "error" && canUseDemoAlerts(load.error));
+  const now = Date.now();
+  const live = load.status === "ok" ? load.data.map((alert) => edits.updated[alert.id] ?? alert) : [];
+  const currentUser = demo ? data.currentUser : session.status === "signed-in" ? session.me.username : "";
+  const alerts = demo ? data.alerts.filter((a) => inScope(scopeOfQueueAlert(a), scope)) : live.map((a) => toQueueAlert(a, now));
+  const open = alerts.filter((a) => a.status !== "Closed");
+  const s = queueStats(open, currentUser);
+  const overdue = live.filter((a) => a.status !== "closed" && Date.parse(a.due_at) < now)
+    .reduce((oldest, a) => Math.min(oldest, Date.parse(a.due_at)), Infinity);
+  const today = new Date(now).toISOString().slice(0, 10);
+  const metrics = demo ? data : {
+    closed: alerts.length - open.length,
+    newToday: live.filter((a) => a.detected_at.startsWith(today)).length,
+    oldestBreach: Number.isFinite(overdue) ? alertDeadline(new Date(overdue).toISOString(), now).text : "None",
+  };
+
+  return (
+    <>
+      <Header title="Alert Queue" subtitle="Prioritize, assign and investigate suspicious activity across all business units"
+        pill={load.status === "error" && !demo ? "Unavailable" : `${s.breached} SLA breaches`}
+        refreshedMinsAgo={demo ? header.refreshedMinsAgo : 0} scopeOptions={demo ? header.scopeOptions : undefined} />
+      <AlertLoadNotice load={load} noun="alerts" demo={demo} />
+      {(demo || load.status === "ok") && (
+        <AlertQueue key={demo ? "demo" : "live"} data={metrics} alerts={alerts} currentUser={currentUser} demo={demo}
+          cases={demo ? cases : live.flatMap((a) => toCase(a, now) ?? [])} edits={edits} />
+      )}
+    </>
+  );
+}
+
+function AlertQueue({ data, alerts, currentUser, cases, demo, edits }: {
+  data: Pick<AlertQueue, "closed" | "newToday" | "oldestBreach"> & Partial<Pick<AlertQueue, "medianTriage" | "medianTriageDelta">>;
+  alerts: QueueAlertRow[]; currentUser: string; cases: Case[]; demo: boolean; edits: ReturnType<typeof useAlertEdits>;
+}) {
+  const open = alerts.filter((a) => a.status !== "Closed");
+  const s = queueStats(open, currentUser);
   // "All typologies" links here with ?typology=... to open the queue pre-filtered.
   const [params] = useSearchParams();
 
   const [tab, setTab] = useState<TabId>("all");
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState({
-    Severity: "All", Typology: params.get("typology") ?? "All", Status: "All", Assignee: "All", Rule: "All", SLA: "All",
+    Severity: "All", Typology: alerts.some((a) => a.typology === params.get("typology")) ? params.get("typology")! : "All",
+    Status: "All", Assignee: "All", Rule: "All", SLA: "All",
   });
   const [moreOpen, setMoreOpen] = useState(false);
   const [dir, setDir] = useState<"desc" | "asc">("desc");
@@ -41,16 +83,17 @@ export function AlertQueuePage({ data, cases = [] }: { data: AlertQueue; cases?:
   // Any change to what's shown sends the user back to page 1.
   const reset = <A,>(fn: (v: A) => void) => (v: A) => { fn(v); setPage(1); };
 
-  const inTab: Record<TabId, (a: QueueAlert) => boolean> = {
+  const inTab: Record<TabId, (a: QueueAlertRow) => boolean> = {
     all: () => true,
     mine: (a) => a.assignee === currentUser,
     unassigned: (a) => !a.assignee,
     breached: (a) => a.slaBreached,
-    closed: () => false, // closed alerts are archived, not part of the open queue
+    closed: () => true,
   };
+  const tabAlerts = tab === "closed" ? alerts.filter((a) => a.status === "Closed") : open.filter(inTab[tab]);
   const visible = sortByPriority(
     applyFilters(
-      alerts.filter((a) => inTab[tab](a) && matchesQuery([a.id, a.entity, a.entityId], query)),
+      tabAlerts.filter((a) => matchesQuery([a.id, a.entity, a.entityId], query)),
       [
         { get: (a) => a.severity, value: filters.Severity },
         { get: (a) => a.typology, value: filters.Typology },
@@ -65,8 +108,9 @@ export function AlertQueuePage({ data, cases = [] }: { data: AlertQueue; cases?:
   const p = paginate(visible, page, QUEUE_PAGE_SIZE);
   const pageIds = p.items.map((a) => a.id);
   const allOnPage = pageIds.length > 0 && pageIds.every((id) => selected.has(id));
-  const focus = alerts.find((a) => selected.has(a.id)) ?? p.items[0];
-  const focusCase = focus && caseFor(cases, focus.entityId);
+  const selectedIds = tabAlerts.filter((a) => selected.has(a.id)).map((a) => a.id);
+  const focus = tabAlerts.find((a) => selected.has(a.id)) ?? p.items[0];
+  const focusCase = focus && (demo ? caseFor(cases, focus.entityId) : cases.find((c) => c.id === focus.id));
   const extras = Number(filters.Rule !== "All") + Number(filters.SLA !== "All");
 
   return (
@@ -76,7 +120,9 @@ export function AlertQueuePage({ data, cases = [] }: { data: AlertQueue; cases?:
         { label: "Critical priority", value: s.critical, note: `${s.criticalUnassigned} unassigned`, noteTone: "bad", sub: "Immediate review required", icon: <AlertTriangle size={13} />, tone: "red" },
         { label: "Unassigned alerts", value: s.unassigned, note: `${s.unassignedPct}% of queue`, noteTone: "warn", sub: "Ready for analyst assignment", icon: <UserMinus size={13} />, tone: "amber" },
         { label: "SLA breaches", value: s.breached, note: `Oldest: ${data.oldestBreach}`, noteTone: "bad", sub: "Target first review: 2 hours", icon: <Clock size={13} />, tone: "red" },
-        { label: "Median triage time", value: data.medianTriage, note: data.medianTriageDelta, noteTone: "good", sub: "vs. previous 7 days", icon: <CheckCircle2 size={13} />, tone: "teal" },
+        ...(data.medianTriage && data.medianTriageDelta ? [{
+          label: "Median triage time", value: data.medianTriage, note: data.medianTriageDelta, noteTone: "good" as const, sub: "vs. previous 7 days", icon: <CheckCircle2 size={13} />, tone: "teal" as const,
+        }] : []),
       ]} />
 
       <section className="card table-card" aria-label="Investigation queue">
@@ -125,10 +171,11 @@ export function AlertQueuePage({ data, cases = [] }: { data: AlertQueue; cases?:
           </div>
         )}
 
-        <BulkBar count={selected.size} noun="alert" onClear={() => setSelected(new Set())}>
-          <button className="btn small"><UserPlus size={12} />Assign to</button>
-          <button className="btn small">Escalate</button>
-          <button className="btn small">Close as false positive</button>
+        {edits.error && <p className="bad" role="alert">{edits.error}</p>}
+        <BulkBar count={selectedIds.length} noun="alert" onClear={() => setSelected(new Set())}>
+          <button className="btn small" disabled={demo || edits.busy || !currentUser} onClick={() => void edits.save(selectedIds, { assignee: currentUser })}><UserPlus size={12} />Assign to me</button>
+          <button className="btn small" disabled={demo || edits.busy || tab === "closed"} onClick={() => void edits.save(selectedIds, { status: "escalated" })}>Escalate</button>
+          <button className="btn small" disabled={demo || edits.busy || tab === "closed"} onClick={() => void edits.save(selectedIds, { status: "closed" })}>Close</button>
         </BulkBar>
 
         <div className="table-scroll">
@@ -160,7 +207,7 @@ export function AlertQueuePage({ data, cases = [] }: { data: AlertQueue; cases?:
                 );
               })}
               {p.items.length === 0 && (
-                <tr><td colSpan={11} className="empty">{tab === "closed" ? "Closed alerts are archived and not shown in the open queue" : "No alerts match these filters"}</td></tr>
+                <tr><td colSpan={11} className="empty">{demo && tab === "closed" ? "Closed alerts are archived and not shown in the open queue" : "No alerts match these filters"}</td></tr>
               )}
             </tbody>
           </table>
@@ -187,7 +234,7 @@ export function AlertQueuePage({ data, cases = [] }: { data: AlertQueue; cases?:
             <p className="narrative">{focus.nextStep}</p>
             <div className="table-actions">
               <Link className="btn" to={focusCase ? casePath(focusCase.id) : paths.cases}><Briefcase size={13} />{focusCase ? `View case ${focusCase.id}` : "View cases"}</Link>
-              <button className="btn"><NotebookPen size={13} />Add triage note</button>
+              {!demo && <AlertNote key={focus.id} busy={edits.busy} label="Add triage note" onSave={(note) => edits.save([focus.id], { note })} />}
             </div>
           </div>
         </section>

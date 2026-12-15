@@ -6,14 +6,18 @@ import {
 import { Link } from "react-router-dom";
 import type { Case, Cases } from "../data/types";
 import { paginate } from "../lib/alerts";
+import { alertDeadline, canUseDemoAlerts, DAY, fetchAlertRegister, toCase } from "../lib/alertsApi";
 import {
   applyFilters, caseRank, caseStats, matchesQuery, sortByPriority, toggleId, togglePage, uniqueValues, workload,
 } from "../lib/queue";
 import { inScope, scopeOfCase } from "../lib/scope";
+import { useSession } from "../lib/session";
 import { casePath, paths } from "../routes";
+import { Header } from "./Header";
 import { useScope } from "./ScopeContext";
 import { More } from "./OpsParts";
-import { Assignee, BulkBar, FilterSelect, QueuePager, SeverityPill, StatCards, StatusPill, Tabs } from "./QueueParts";
+import { AlertLoadNotice, AlertNote, Assignee, BulkBar, FilterSelect, QueuePager, SeverityPill, StatCards, StatusPill, Tabs, useAlertEdits } from "./QueueParts";
+import { useApi } from "./useLedger";
 
 export const CASE_PAGE_SIZE = 8;
 
@@ -25,10 +29,39 @@ const activityIcon = { assign: UserPlus, sar: FileCheck2, note: NotebookPen };
 const customerType = (c: Case) => c.entityType.split(" · ")[1] ?? c.entityType;
 const dueState = (c: Case) => (c.overdue ? "Overdue" : c.dueToday ? "Due today" : "Upcoming");
 
-export function CasesPage({ data }: { data: Cases }) {
-  const { currentUser } = data;
+export function CasesPage({ data, header }: {
+  data: Cases; header: Pick<Parameters<typeof Header>[0], "refreshedMinsAgo" | "scopeOptions">;
+}) {
+  const load = useApi("cases", (signal) => fetchAlertRegister(signal, "escalated"));
+  const edits = useAlertEdits();
+  const session = useSession();
   const { scope } = useScope();
-  const cases = data.cases.filter((c) => inScope(scopeOfCase(c), scope));
+  const demo = load.status === "loading" || (load.status === "error" && canUseDemoAlerts(load.error));
+  const now = Date.now();
+  const live = load.status === "ok" ? load.data.map((alert) => edits.updated[alert.id] ?? alert).filter((a) => a.status === "escalated") : [];
+  const oldest = live.reduce((due, a) => Math.min(due, Date.parse(a.due_at)), Infinity);
+  const view: Cases = demo ? { ...data, cases: data.cases.filter((c) => inScope(scopeOfCase(c), scope)) } : {
+    cases: live.flatMap((a) => toCase(a, now) ?? []),
+    currentUser: session.status === "signed-in" ? session.me.username : "",
+    closed: 0,
+    openedThisWeek: live.filter((a) => Date.parse(a.detected_at) >= now - 7 * DAY && Date.parse(a.detected_at) <= now).length,
+    oldestOverdue: oldest < now ? alertDeadline(new Date(oldest).toISOString(), now).text : "None",
+    activity: [],
+  };
+  const overdue = view.cases.filter((c) => c.overdue).length;
+  return (
+    <>
+      <Header title="Cases" subtitle="Manage financial crime investigations, ownership and regulatory deadlines"
+        pill={load.status === "error" && !demo ? "Unavailable" : `${overdue} overdue cases`}
+        refreshedMinsAgo={demo ? header.refreshedMinsAgo : 0} scopeOptions={demo ? header.scopeOptions : undefined} />
+      <AlertLoadNotice load={load} noun="cases" demo={demo} />
+      {(demo || load.status === "ok") && <CaseRegister key={demo ? "demo" : "live"} data={view} demo={demo} edits={edits} />}
+    </>
+  );
+}
+
+function CaseRegister({ data, demo, edits }: { data: Cases; demo: boolean; edits: ReturnType<typeof useAlertEdits> }) {
+  const { cases, currentUser } = data;
   const s = caseStats(cases, currentUser);
   const load = workload(cases);
   const maxLoad = Math.max(1, s.unassigned, ...load.map((w) => w.count));
@@ -70,14 +103,15 @@ export function CasesPage({ data }: { data: Cases }) {
   const p = paginate(visible, page, CASE_PAGE_SIZE);
   const pageIds = p.items.map((c) => c.id);
   const allOnPage = pageIds.length > 0 && pageIds.every((id) => selected.has(id));
+  const selectedIds = cases.filter((c) => selected.has(c.id)).map((c) => c.id);
 
   return (
     <>
       <StatCards label="Case metrics" cards={[
-        { label: "Open cases", value: s.open, note: `+${data.openedThisWeek} this week`, noteTone: "bad", sub: "Current investigation workload", icon: <Briefcase size={13} />, tone: "teal" },
+        { label: "Open cases", value: s.open, note: demo ? `+${data.openedThisWeek} this week` : "", noteTone: "bad", sub: "Current investigation workload", icon: <Briefcase size={13} />, tone: "teal" },
         { label: "Critical priority", value: s.critical, note: `${s.criticalOverdue} overdue`, noteTone: "bad", sub: "Immediate attention required", icon: <AlertTriangle size={13} />, tone: "red" },
         { label: "Unassigned cases", value: s.unassigned, note: `${s.unassignedPct}% of workload`, noteTone: "warn", sub: "Ready for investigator assignment", icon: <UserMinus size={13} />, tone: "amber" },
-        { label: "Due today", value: s.dueToday, note: `${s.dueTodayAwaitingApproval} awaiting approval`, noteTone: "accent", sub: "Review deadlines · Sep 28", icon: <CalendarClock size={13} />, tone: "blue" },
+        { label: "Due today", value: s.dueToday, note: demo ? `${s.dueTodayAwaitingApproval} awaiting approval` : "", noteTone: "accent", sub: demo ? "Review deadlines · Sep 28" : "Review deadlines · UTC", icon: <CalendarClock size={13} />, tone: "blue" },
         { label: "Overdue cases", value: s.overdue, note: `Oldest: ${data.oldestOverdue}`, noteTone: "bad", sub: "Investigation SLA breached", icon: <AlarmClock size={13} />, tone: "red" },
       ]} />
 
@@ -89,7 +123,8 @@ export function CasesPage({ data }: { data: Cases }) {
           </div>
           <div className="table-actions">
             <button className="btn"><Download size={13} />Export</button>
-            <button className="btn primary"><Plus size={13} />Create case</button>
+            {demo ? <button className="btn primary" disabled><Plus size={13} />Create case</button>
+              : <Link className="btn primary" to={paths.alerts}>Open alert queue</Link>}
           </div>
         </div>
 
@@ -97,9 +132,9 @@ export function CasesPage({ data }: { data: Cases }) {
           { id: "all", label: "All open", count: s.open },
           { id: "mine", label: "My cases", count: s.mine },
           { id: "unassigned", label: "Unassigned", count: s.unassigned },
-          { id: "approval", label: "Pending approval", count: s.pendingApproval },
+          ...(demo ? [{ id: "approval", label: "Pending approval", count: s.pendingApproval }] : []),
           { id: "overdue", label: "Overdue", count: s.overdue },
-          { id: "closed", label: "Closed", count: data.closed },
+          ...(demo ? [{ id: "closed", label: "Closed", count: data.closed }] : []),
         ]} />
 
         <div className="toolbar">
@@ -126,10 +161,11 @@ export function CasesPage({ data }: { data: Cases }) {
           </div>
         )}
 
-        <BulkBar count={selected.size} noun="case" onClear={() => setSelected(new Set())}>
-          <button className="btn small"><UserPlus size={12} />Assign to</button>
-          <button className="btn small">Change priority</button>
-          <button className="btn small">Add note</button>
+        {edits.error && <p className="bad" role="alert">{edits.error}</p>}
+        <BulkBar count={selectedIds.length} noun="case" onClear={() => setSelected(new Set())}>
+          <button className="btn small" disabled={demo || edits.busy || !currentUser} onClick={() => void edits.save(selectedIds, { assignee: currentUser })}><UserPlus size={12} />Assign to me</button>
+          <button className="btn small" disabled={demo || edits.busy} onClick={() => void edits.save(selectedIds, { status: "closed" })}>Close</button>
+          {!demo && <AlertNote key={selectedIds.join(",")} busy={edits.busy} onSave={(note) => edits.save(selectedIds, { note })} />}
         </BulkBar>
 
         <div className="table-scroll">
@@ -196,7 +232,7 @@ export function CasesPage({ data }: { data: Cases }) {
             <h2>Recent case activity</h2>
             <More to={paths.audit}>View audit log</More>
           </div>
-          <ul className="activity">
+          {demo ? <ul className="activity">
             {data.activity.map((a) => {
               const Icon = activityIcon[a.kind];
               return (
@@ -207,7 +243,7 @@ export function CasesPage({ data }: { data: Cases }) {
                 </li>
               );
             })}
-          </ul>
+          </ul> : <p className="card-sub">Case changes are recorded in the audit log.</p>}
         </div>
       </section>
     </>
