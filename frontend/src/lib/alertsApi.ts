@@ -45,16 +45,11 @@ export type AlertPatch = { status?: AlertStatus; assignee?: string | null; note?
 
 const development = (import.meta as ImportMeta & { env?: { DEV?: boolean } }).env?.DEV;
 
-async function requestAlert<T>(path: string, signal?: AbortSignal, patch?: AlertPatch): Promise<T> {
-  const init: RequestInit = { credentials: "include", signal };
-  if (patch !== undefined) {
-    init.method = "PATCH";
-    init.headers = { "content-type": "application/json" };
-    init.body = JSON.stringify(patch);
-  }
+export async function requestJson<T>(url: string, init: RequestInit = {}): Promise<T> {
+  const signal = init.signal ?? undefined;
   let response: Response;
   try {
-    response = await fetch(`/v1/alerts${path}`, init);
+    response = await fetch(url, { credentials: "include", ...init });
   } catch (error) {
     if (signal?.aborted || (error instanceof DOMException && error.name === "AbortError")) throw error;
     throw new LedgerApiError(0, "The Vigilia API is not reachable.");
@@ -68,6 +63,16 @@ async function requestAlert<T>(path: string, signal?: AbortSignal, patch?: Alert
   }
   const payload = await response.json().catch(() => null) as { detail?: unknown } | null;
   throw new LedgerApiError(response.status, typeof payload?.detail === "string" ? payload.detail : `Request failed (${response.status}).`);
+}
+
+async function requestAlert<T>(path: string, signal?: AbortSignal, patch?: AlertPatch): Promise<T> {
+  const init: RequestInit = { signal };
+  if (patch !== undefined) {
+    init.method = "PATCH";
+    init.headers = { "content-type": "application/json" };
+    init.body = JSON.stringify(patch);
+  }
+  return requestJson<T>(`/v1/alerts${path}`, init);
 }
 
 export const fetchAlerts = (query: AlertQuery = {}, signal?: AbortSignal) =>

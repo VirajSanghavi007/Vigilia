@@ -19,6 +19,7 @@ from vigilia.api.v1.routers.auth import router as auth_router
 from vigilia.api.v1.routers.governance import router as governance_router
 from vigilia.api.v1.routers.graph import router as graph_router
 from vigilia.api.v1.routers.ingest import router as ingest_router
+from vigilia.api.v1.routers.investigators import router as investigators_router
 from vigilia.api.v1.routers.ledger import router as ledger_router
 from vigilia.shared.logging import get_logger
 
@@ -34,6 +35,7 @@ app.include_router(auth_router)
 app.include_router(audit_router)
 app.include_router(alerts_router)
 app.include_router(governance_router)
+app.include_router(investigators_router)
 
 
 @app.get("/health")

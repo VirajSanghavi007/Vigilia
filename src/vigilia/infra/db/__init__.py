@@ -11,18 +11,21 @@ from .audit_repo import PostgresAuditLog
 from .auth_repo import PostgresAuthStore
 from .config import database_url
 from .governance_repo import PostgresGovernanceStore
+from .investigators_repo import PostgresInvestigatorRepository
 from .ledger_repo import PostgresLedgerReader
 from .pool import WritePool
 
 __all__ = [
     "PostgresAuditLog",
     "PostgresAuthStore",
+    "PostgresInvestigatorRepository",
     "PostgresLedgerAnalytics",
     "PostgresLedgerReader",
     "get_alert_repository",
     "get_audit_log",
     "get_auth_store",
     "get_governance_store",
+    "get_investigator_repository",
     "get_ledger_analytics",
     "get_ledger_reader",
 ]
@@ -65,3 +68,8 @@ def get_alert_repository() -> PostgresAlertRepository:
 @lru_cache
 def get_governance_store() -> PostgresGovernanceStore:
     return PostgresGovernanceStore(_write_pool())
+
+
+@lru_cache
+def get_investigator_repository() -> PostgresInvestigatorRepository:
+    return PostgresInvestigatorRepository(_write_pool())

@@ -9,6 +9,7 @@ afterEach(() => vi.unstubAllGlobals());
 const routes = [
   ["/alerts", "Investigation queue"], ["/alerts/ALT-000123", "Alert summary"],
   ["/cases", "Case management"], ["/cases/ALT-000123", "Case summary"],
+  ["/investigators", "Assignment & escalation desk"],
 ];
 
 it.each(routes)("opens %s with one live record", async (path, region) => {

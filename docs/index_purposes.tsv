@@ -91,3 +91,8 @@ tests/integration/test_governance_postgres.py	Verifies rule counts, SAR persiste
 tests/smoke/test_governance_smoke.py	Checks application startup and the rule and SAR OpenAPI routes.
 tests/unit/test_governance_domain.py	Checks SAR source evidence, identifiers and filing state.
 tests/unit/test_governance_router.py	Checks rule and SAR HTTP contracts and audit context using fake stores.
+src/vigilia/domain/investigators/__init__.py	Domain types, repository protocol, and load-balancing auto-assign planner for investigators.
+src/vigilia/infra/db/investigators_repo.py	Postgres repository aggregating active investigator workload and SLA breaches.
+src/vigilia/api/v1/schemas/investigators.py	Pydantic request and response schemas for the investigators endpoints.
+src/vigilia/api/v1/routers/investigators.py	FastAPI router for listing investigator workload and auto-assigning open alerts.
+frontend/src/lib/investigatorsApi.ts	Typed client and row-mapping helpers for the /v1/investigators endpoints.

@@ -8,6 +8,7 @@ import { installFakeGovernanceApi } from "../fakeGovernanceApi";
 beforeEach(() => { installFakeGovernanceApi(); });
 afterEach(() => { vi.unstubAllGlobals(); });
 import { alertPath, casePath } from "../../src/routes";
+import { installFakeAlertsApi, makeAlert } from "../fakeAlertsApi";
 
 // Real App + real ops mock data (Transactions, Customers, Audit log and
 // Profile read the API: see ledger-pages and auth-audit-pages tests): tabs, filters, search, sort, selection,
@@ -27,28 +28,41 @@ const footer = (name: string) => within(region(name)).getByText(/^Showing/).text
 describe("investigators", () => {
   const D = "Assignment & escalation desk";
 
+  beforeEach(() => {
+    installFakeAlertsApi([
+      makeAlert({ id: "ALT-000101", severity: "critical", score: 95, assignee: null, due_at: "2026-03-06T12:00:00Z" }),
+      makeAlert({ id: "ALT-000102", severity: "high", score: 82, assignee: "amina", due_at: "2026-03-08T12:00:00Z" }),
+      makeAlert({ id: "ALT-000103", severity: "medium", score: 65, assignee: "amina", due_at: "2026-03-06T08:00:00Z" }),
+      makeAlert({ id: "ALT-000104", severity: "low", score: 40, assignee: "ben", status: "closed", due_at: "2026-03-06T08:00:00Z" }),
+    ], "2026-03-06");
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
   it("puts late unassigned critical work first and offers Assign only to unowned rows", async () => {
     await open(/Investigators/);
-    expect(cellText(D, 0)[0]).toContain("ALT-92796");
+    await within(region("Amina Patel")).findByText("2 alerts");
+    expect(screen.queryByText("Demo data")).not.toBeInTheDocument();
+    expect(cellText(D, 0)[0]).toContain("ALT-000101");
     for (const r of rows(D)) {
       const owner = within(r).getAllByRole("cell")[3].textContent ?? "";
       const id = /^[A-Z]+-\d+/.exec(within(r).getAllByRole("cell")[0].textContent ?? "")?.[0] ?? "";
-      // Review opens the record's page; Assign acts in place.
       if (owner.startsWith("Unassigned")) expect(within(r).getByRole("button", { name: "Assign" })).toBeInTheDocument();
-      else expect(within(r).getByRole("link", { name: `Review ${id}` })).toHaveAttribute("href", id.startsWith("ALT-") ? alertPath(id) : casePath(id));
+      else expect(within(r).getByRole("link", { name: `Review ${id}` })).toHaveAttribute("href", alertPath(id));
     }
-    expect(within(region("Nadia Karim")).getByText("63% capacity")).toHaveClass("delta", "good");
-    expect(within(region("Amina Patel")).getByText("88% capacity")).toHaveClass("delta", "bad");
-    expect(within(region("Amina Patel")).getByText("4 cases")).toBeInTheDocument();
-    expect(within(region("Amina Patel")).getByText("3 alerts")).toBeInTheDocument();
+    expect(within(region("Amina Patel")).getByText("1 breach")).toHaveClass("delta", "bad");
+    expect(within(region("Ben Chen")).getByText("0 breaches")).toHaveClass("delta", "good");
+    expect(within(region("Ben Chen")).getByText("0 alerts")).toBeInTheDocument();
+    expect(within(region("Ben Chen")).getByText("1 alert")).toBeInTheDocument();
   });
 
-  it("filters by suggested owner's team and explains the archived completed tab", async () => {
+  it("filters by owner and explains the archived completed tab", async () => {
     const user = await open(/Investigators/);
-    await user.selectOptions(screen.getByLabelText("Team"), "Cross-border");
-    expect(rows(D).length).toBeGreaterThan(0);
-    for (const r of rows(D)) expect(within(r).getAllByRole("cell")[5]).toHaveTextContent("M. Alvarez");
-    await user.click(screen.getByRole("tab", { name: "Completed today 11" }));
+    await within(region("Amina Patel")).findByText("2 alerts");
+    await user.selectOptions(screen.getByLabelText("Owner"), "amina");
+    expect(rows(D)).toHaveLength(2);
+    for (const r of rows(D)) expect(within(r).getAllByRole("cell")[3]).toHaveTextContent("amina");
+    await user.click(screen.getByRole("tab", { name: "Completed 1" }));
     expect(within(region(D)).getByText(/archived in the audit log/)).toBeInTheDocument();
   });
 });

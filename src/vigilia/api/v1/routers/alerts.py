@@ -14,6 +14,7 @@ from vigilia.api.v1.schemas.alerts import (
 from vigilia.api.v1.schemas.ledger import TransactionOut
 from vigilia.api.v1.security import audit_event, get_now, require_permission, unavailable
 from vigilia.domain.alerts import (
+    Alert,
     AlertFilter,
     AlertPatch,
     AlertRepository,
@@ -69,6 +70,21 @@ def detail(id: str, repo: Repo) -> AlertDetailOut:
     return AlertDetailOut.of(item, transactions=[TransactionOut.of(tx) for tx in transactions])
 
 
+def apply_alert_patch(
+    alert_id: str,
+    patch: AlertPatch,
+    request: Request,
+    repo: AlertRepository,
+    principal: Principal,
+    now: datetime,
+) -> Alert | None:
+    event = audit_event(request, now, "alert.update", "success", principal, target=alert_id)
+    try:
+        return repo.patch(alert_id, patch, event)
+    except (AlertsUnavailable, AuditUnavailable) as exc:
+        raise unavailable(exc) from exc
+
+
 @router.patch("/{id}")
 def patch_alert(
     id: str,
@@ -83,11 +99,7 @@ def patch_alert(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail="Invalid alert status") from exc
     patch = AlertPatch(status, body.assignee, "assignee" in body.model_fields_set, body.note)
-    event = audit_event(request, now, "alert.update", "success", principal, target=id)
-    try:
-        updated = repo.patch(id, patch, event)
-    except (AlertsUnavailable, AuditUnavailable) as exc:
-        raise unavailable(exc) from exc
+    updated = apply_alert_patch(id, patch, request, repo, principal, now)
     if updated is None:
         raise HTTPException(status_code=404, detail="Alert not found")
     return AlertOut.of(updated)
