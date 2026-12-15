@@ -10,12 +10,18 @@ api -> domain  (25)
 api -> infra  (11)
 api -> shared  (1)
 infra -> domain  (16)
+ml -> domain  (2)
 scripts -> domain  (2)
 scripts -> infra  (5)
 scripts -> ml  (3)
+tests -> ml  (13)
 ```
 
 ## Files
+
+### docs
+
+- `docs/GNN.md`: Documents causal transaction graphs, masked-feature pretraining and the temporal benchmark.
 
 ### frontend/src
 
@@ -272,9 +278,9 @@ scripts -> ml  (3)
   - used by: `src/vigilia/infra/db/alerts_repo.py`
 - `src/vigilia/domain/alerts/__init__.py`: Defines core alert domain enums, SLA durations, and severity mapping helpers.
   - uses: `src/vigilia/domain/audit/__init__.py`, `src/vigilia/domain/ledger/__init__.py`
-  - used by: `scripts/run_detector.py`, `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/schemas/alerts.py`, `src/vigilia/infra/db/alerts_repo.py`
+  - used by: `scripts/run_detector.py`, `src/vigilia/api/v1/routers/alerts.py`, `src/vigilia/api/v1/schemas/alerts.py`, `src/vigilia/infra/db/alerts_repo.py`, `src/vigilia/ml/training/transaction_evaluation.py`
 - `src/vigilia/domain/alerts/rules.py`: Defines AML detection rule constants, thresholds, and finding builder helpers.
-  - used by: `scripts/run_detector.py`, `src/vigilia/infra/db/alerts_repo.py`
+  - used by: `scripts/run_detector.py`, `src/vigilia/infra/db/alerts_repo.py`, `src/vigilia/ml/training/transaction_evaluation.py`
 - `src/vigilia/domain/analytics/__init__.py`: Ledger analytics: the Overview, risk map and risk trend read side.
   - uses: `src/vigilia/domain/ledger/__init__.py`
   - used by: `src/vigilia/api/v1/routers/analytics.py`, `src/vigilia/api/v1/schemas/analytics.py`, `src/vigilia/infra/db/analytics_repo.py`
@@ -366,10 +372,17 @@ scripts -> ml  (3)
 
 - `src/vigilia/ml/__init__.py`: ML layer , graph construction, model definitions, training, inference,.
 - `src/vigilia/ml/graph/__init__.py`: Empty package initialization file for the ML graph module.
+  - used by: `tests/unit/test_temporal_transaction_graph.py`
+- `src/vigilia/ml/graph/temporal.py`: Builds monthly causal transaction graphs and fits training-only feature scaling.
+  - uses: `src/vigilia/ml/synthetic/timeline.py`
+  - used by: `src/vigilia/ml/training/benchmark_gnn.py`, `src/vigilia/ml/training/transaction_gnn.py`, `tests/integration/test_transaction_gnn_integration.py`, `tests/unit/test_temporal_transaction_graph.py`, `tests/unit/test_transaction_gnn.py`
 - `src/vigilia/ml/inference/__init__.py`: Empty package initialization file for the ML inference module.
 - `src/vigilia/ml/models/__init__.py`: Empty package initialization file for the ML models module.
+- `src/vigilia/ml/models/transaction_gnn.py`: Implements a directed mean-aggregation transaction encoder and binary head.
+  - used by: `src/vigilia/ml/training/transaction_gnn.py`, `tests/integration/test_transaction_gnn_integration.py`, `tests/smoke/test_transaction_gnn_smoke.py`
 - `src/vigilia/ml/registry/__init__.py`: Model registry factory.
   - uses: `src/vigilia/ml/registry/base.py`, `src/vigilia/ml/registry/local_registry.py`
+  - used by: `src/vigilia/ml/training/benchmark_gnn.py`, `tests/integration/test_transaction_gnn_integration.py`
 - `src/vigilia/ml/registry/base.py`: Model registry interface.
   - used by: `src/vigilia/ml/registry/__init__.py`, `src/vigilia/ml/registry/local_registry.py`
 - `src/vigilia/ml/registry/local_registry.py`: Filesystem-backed model registry , the default backend until S3 is configured.
@@ -383,16 +396,16 @@ scripts -> ml  (3)
   - uses: `src/vigilia/ml/synthetic/amounts.py`, `src/vigilia/ml/synthetic/timeline.py`, `src/vigilia/ml/synthetic/world.py`
   - used by: `src/vigilia/ml/synthetic/generate.py`
 - `src/vigilia/ml/synthetic/config.py`: Generator configuration: size presets and dataset-level settings.
-  - used by: `scripts/generate_bank_data.py`, `src/vigilia/ml/synthetic/__init__.py`, `src/vigilia/ml/synthetic/generate.py`, `src/vigilia/ml/synthetic/world.py`
+  - used by: `scripts/generate_bank_data.py`, `src/vigilia/ml/synthetic/__init__.py`, `src/vigilia/ml/synthetic/generate.py`, `src/vigilia/ml/synthetic/world.py`, `tests/integration/test_transaction_gnn_integration.py`, `tests/unit/test_benchmark_gnn.py`
 - `src/vigilia/ml/synthetic/generate.py`: End-to-end generation: world, normal shards (in parallel), patterns,.
   - uses: `src/vigilia/ml/synthetic/behaviour.py`, `src/vigilia/ml/synthetic/config.py`, `src/vigilia/ml/synthetic/labels.py`, `src/vigilia/ml/synthetic/timeline.py`, `src/vigilia/ml/synthetic/typologies.py`, `src/vigilia/ml/synthetic/world.py`
-  - used by: `scripts/generate_bank_data.py`
+  - used by: `scripts/generate_bank_data.py`, `tests/integration/test_transaction_gnn_integration.py`
 - `src/vigilia/ml/synthetic/ids.py`: Seeding and identifiers.
 - `src/vigilia/ml/synthetic/labels.py`: The investigated-label view: what a bank's AML team would actually know.
   - uses: `src/vigilia/ml/synthetic/timeline.py`, `src/vigilia/ml/synthetic/world.py`
   - used by: `src/vigilia/ml/synthetic/generate.py`
 - `src/vigilia/ml/synthetic/timeline.py`: Simulation calendar, business days and time-of-day profiles.
-  - used by: `src/vigilia/ml/synthetic/behaviour.py`, `src/vigilia/ml/synthetic/generate.py`, `src/vigilia/ml/synthetic/labels.py`, `src/vigilia/ml/synthetic/typologies.py`, `src/vigilia/ml/synthetic/world.py`
+  - used by: `src/vigilia/ml/graph/temporal.py`, `src/vigilia/ml/synthetic/behaviour.py`, `src/vigilia/ml/synthetic/generate.py`, `src/vigilia/ml/synthetic/labels.py`, `src/vigilia/ml/synthetic/typologies.py`, `src/vigilia/ml/synthetic/world.py`
 - `src/vigilia/ml/synthetic/typologies.py`: Laundering typologies, injected into the simulated world after normal behaviour.
   - uses: `src/vigilia/ml/synthetic/amounts.py`, `src/vigilia/ml/synthetic/timeline.py`, `src/vigilia/ml/synthetic/world.py`
   - used by: `src/vigilia/ml/synthetic/generate.py`, `src/vigilia/ml/synthetic/validate.py`
@@ -403,9 +416,37 @@ scripts -> ml  (3)
   - uses: `src/vigilia/ml/synthetic/config.py`, `src/vigilia/ml/synthetic/timeline.py`
   - used by: `src/vigilia/ml/synthetic/behaviour.py`, `src/vigilia/ml/synthetic/generate.py`, `src/vigilia/ml/synthetic/labels.py`, `src/vigilia/ml/synthetic/typologies.py`
 - `src/vigilia/ml/training/__init__.py`: Empty package initialization file for the ML training module.
+- `src/vigilia/ml/training/benchmark_gnn.py`: Benchmarks bounded synthetic datasets, reports generator leakage and publishes models through the registry.
+  - uses: `src/vigilia/ml/graph/temporal.py`, `src/vigilia/ml/registry/__init__.py`, `src/vigilia/ml/training/transaction_evaluation.py`, `src/vigilia/ml/training/transaction_gnn.py`
+  - used by: `tests/integration/test_transaction_gnn_integration.py`
+- `src/vigilia/ml/training/transaction_evaluation.py`: Replays domain rules and measures ranking under a fixed alert budget.
+  - uses: `src/vigilia/domain/alerts/__init__.py`, `src/vigilia/domain/alerts/rules.py`
+  - used by: `src/vigilia/ml/training/benchmark_gnn.py`, `tests/unit/test_transaction_gnn.py`
+- `src/vigilia/ml/training/transaction_gnn.py`: Fits transaction GNNs with optional masked pretraining and resumable checkpoints.
+  - uses: `src/vigilia/ml/graph/temporal.py`, `src/vigilia/ml/models/transaction_gnn.py`
+  - used by: `src/vigilia/ml/training/benchmark_gnn.py`, `tests/unit/test_transaction_gnn.py`
 
 ### src/vigilia/shared
 
 - `src/vigilia/shared/__init__.py`: Cross-cutting concerns (logging, exceptions). No dependency on any other.
 - `src/vigilia/shared/logging.py`: Provides a helper function to retrieve named standard Python loggers.
   - used by: `src/vigilia/api/main.py`
+
+### tests/integration
+
+- `tests/integration/test_transaction_gnn_integration.py`: Benchmarks a generated dataset and verifies registry and checkpoint round trips.
+  - uses: `src/vigilia/ml/graph/temporal.py`, `src/vigilia/ml/models/transaction_gnn.py`, `src/vigilia/ml/registry/__init__.py`, `src/vigilia/ml/synthetic/config.py`, `src/vigilia/ml/synthetic/generate.py`, `src/vigilia/ml/training/benchmark_gnn.py`
+
+### tests/smoke
+
+- `tests/smoke/test_transaction_gnn_smoke.py`: Starts the benchmark CLI and exercises a causal graph forward pass and optimizer update.
+  - uses: `src/vigilia/ml/models/transaction_gnn.py`
+
+### tests/unit
+
+- `tests/unit/test_benchmark_gnn.py`: Checks the bounded preset, row limit, snapshot cutoff and leakage reporting with mocked training.
+  - uses: `src/vigilia/ml/synthetic/config.py`
+- `tests/unit/test_temporal_transaction_graph.py`: Checks causal graph edges, feature scaling, temporal splits and input hashing.
+  - uses: `src/vigilia/ml/graph/__init__.py`, `src/vigilia/ml/graph/temporal.py`
+- `tests/unit/test_transaction_gnn.py`: Tests masked inputs, supervision masks, alert rankings and trigger attribution.
+  - uses: `src/vigilia/ml/graph/temporal.py`, `src/vigilia/ml/training/transaction_evaluation.py`, `src/vigilia/ml/training/transaction_gnn.py`

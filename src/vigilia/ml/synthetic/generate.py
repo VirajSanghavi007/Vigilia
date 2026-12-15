@@ -29,6 +29,7 @@ import os
 import shutil
 import time
 from collections.abc import Callable
+from datetime import UTC, date, datetime
 from multiprocessing import get_context
 from pathlib import Path
 
@@ -160,7 +161,7 @@ def _ts_array(ts: np.ndarray) -> pa.Array:
 
 
 def generate(cfg: GeneratorConfig, seed: int, out_dir: str | Path, workers: int | None = None,
-             progress: Progress = print) -> dict:
+             progress: Progress = print, *, training_cutoff: date | None = None) -> dict:
     out = Path(out_dir)
     work = out / "_work"
     work.mkdir(parents=True, exist_ok=True)
@@ -190,6 +191,17 @@ def generate(cfg: GeneratorConfig, seed: int, out_dir: str | Path, workers: int 
 
     progress("labelling (alert rules, investigations, noise)")
     lab = investigated_labels(world, {**cols, "illicit": illicit, "pattern": pattern_idx}, seed)
+    if training_cutoff is not None:
+        cutoff = datetime(training_cutoff.year, training_cutoff.month, training_cutoff.day, tzinfo=UTC).timestamp()
+        stop = int(np.searchsorted(cols["ts"], cutoff))
+        if not 0 < stop < len(illicit):
+            raise ValueError("training_cutoff must leave transactions on both sides")
+        snapshot = investigated_labels(
+            world, {**{key: values[:stop] for key, values in cols.items()},
+                    "illicit": illicit[:stop], "pattern": pattern_idx[:stop]}, seed,
+        )
+        _write_atomic(pa.table({"tx_id": snapshot["tx_id"], "label": snapshot["label"]}),
+                      out / "labels" / f"investigated_before_{training_cutoff}.parquet")
 
     progress("writing dataset")
     _write_transactions(world, cols, out / "transactions")

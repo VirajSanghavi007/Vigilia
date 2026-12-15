@@ -14,7 +14,9 @@ if len(sys.argv) > 2 and Path(sys.argv[2]).exists():
 
 py_files = sorted(p for p in (root / "src").rglob("*.py") if "__pycache__" not in p.parts)
 py_files += sorted(p for p in (root / "scripts").glob("*.py") if p.name in {"create_user.py", "load_bank_data_postgres.py", "run_detector.py", "generate_bank_data.py", "load_elliptic_memgraph.py"})
+py_files += sorted(root / p for p in purposes if p.startswith("tests/") and p.endswith(".py") and (root / p).is_file())
 ts_files = sorted(p for p in (root / "frontend" / "src").rglob("*") if p.suffix in {".ts", ".tsx"})
+docs_files = sorted(root / p for p in purposes if p.startswith("docs/") and p.endswith(".md") and (root / p).is_file())
 mods = {}
 for p in py_files:
     rel = p.relative_to(root).as_posix()
@@ -94,7 +96,7 @@ for (a, b), n in sorted(layer_edges.items()):
     out.append(f"{a} -> {b}  ({n})")
 out += ["```", "", "## Files", ""]
 groups = defaultdict(list)
-for rel in [p.relative_to(root).as_posix() for p in py_files + ts_files]:
+for rel in [p.relative_to(root).as_posix() for p in py_files + ts_files + docs_files]:
     parts = rel.split("/")
     g = "/".join(parts[:3]) if rel.startswith("src/vigilia/") and len(parts) > 3 else "/".join(parts[:-1])
     groups[g].append(rel)

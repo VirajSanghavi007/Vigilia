@@ -79,3 +79,14 @@ frontend/src/lib/analyticsApi.ts	Typed client for the /v1/analytics dashboard, r
 frontend/src/routes.ts	Route paths and link builders shared by every page.
 frontend/src/lib/csv.ts	Turns table rows into CSV text and downloads it as a dated vigilia-<name>.csv file.
 frontend/src/components/Notice.tsx	App-wide toast: NoticeProvider, useNotice to show a short message after a button click, useExport to download rows as CSV and confirm it.
+docs/GNN.md	Documents causal transaction graphs, masked-feature pretraining and the temporal benchmark.
+src/vigilia/ml/graph/temporal.py	Builds monthly causal transaction graphs and fits training-only feature scaling.
+src/vigilia/ml/models/transaction_gnn.py	Implements a directed mean-aggregation transaction encoder and binary head.
+src/vigilia/ml/training/benchmark_gnn.py	Benchmarks bounded synthetic datasets, reports generator leakage and publishes models through the registry.
+src/vigilia/ml/training/transaction_evaluation.py	Replays domain rules and measures ranking under a fixed alert budget.
+src/vigilia/ml/training/transaction_gnn.py	Fits transaction GNNs with optional masked pretraining and resumable checkpoints.
+tests/integration/test_transaction_gnn_integration.py	Benchmarks a generated dataset and verifies registry and checkpoint round trips.
+tests/smoke/test_transaction_gnn_smoke.py	Starts the benchmark CLI and exercises a causal graph forward pass and optimizer update.
+tests/unit/test_benchmark_gnn.py	Checks the bounded preset, row limit, snapshot cutoff and leakage reporting with mocked training.
+tests/unit/test_temporal_transaction_graph.py	Checks causal graph edges, feature scaling, temporal splits and input hashing.
+tests/unit/test_transaction_gnn.py	Tests masked inputs, supervision masks, alert rankings and trigger attribution.
