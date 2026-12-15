@@ -4,6 +4,7 @@
 // say so; the theme is per device.
 import { useState } from "react";
 import { Check, Lock, ShieldCheck } from "lucide-react";
+import { useNotice } from "./Notice";
 import { profile, type ProfileForm } from "../data/ops";
 import { fetchMyPermissions, fetchMySessions, revokeSession, roleLabel, type ActiveSession, type Me } from "../lib/authApi";
 import { initials } from "../lib/format";
@@ -39,6 +40,7 @@ export function ProfilePage() {
 function Profile({ me }: { me: Me }) {
   const [saved, setSaved] = useState<Prefs>(initialPrefs);
   const [form, setForm] = useState<Prefs>(initialPrefs);
+  const notify = useNotice();
   const [theme, setTheme] = useTheme();
   const set = <K extends keyof Prefs>(k: K, v: Prefs[K]) => setForm((f) => ({ ...f, [k]: v }));
   const dirty = isDirty(form, saved);
@@ -100,7 +102,7 @@ function Profile({ me }: { me: Me }) {
         </div>
       </div>
       <SaveBar dirty={dirty} title="Your preferences, your workspace" sub="Personal changes do not alter workspace policies." saveLabel="Save profile"
-        onSave={() => setSaved(form)} onCancel={() => setForm(saved)} />
+        onSave={() => { setSaved(form); notify("Profile preferences saved for this session"); }} onCancel={() => { setForm(saved); notify("Changes discarded"); }} />
     </>
   );
 }

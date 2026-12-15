@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { ArrowDownUp, ArrowRight, Download, Plus, Search } from "lucide-react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { rules as data, type Rule } from "../data/ops";
@@ -7,13 +8,16 @@ import { paths, rulePath } from "../routes";
 import { Facts, More, MoreFilters, Note } from "./OpsParts";
 import { Assignee, FilterSelect, QueuePager, StatusPill, Tabs } from "./QueueParts";
 import { PAGE_SIZE, useTable } from "./useTable";
+import { useExport, useNotice } from "./Notice";
 
 const L = "Detection rule library";
 // Rule family from the ID prefix: TM- transaction monitoring, SC- sanctions screening.
 export const ruleType = (id: string) => (id.startsWith("SC-") ? "Screening" : "Monitoring");
 
 export function RulesPage() {
-  const rows = data.rows;
+  const [rows, setRows] = useState<Rule[]>(data.rows);
+  const notify = useNotice();
+  const exportCsv = useExport();
   // Model, change and validation tabs have no rule rows; their content lives in the cards below.
   const tbl = useTable<Rule>(rows, {
     tabs: { rules: () => true, models: () => false, changes: (x) => x.status === "Testing", validation: () => false },
@@ -23,6 +27,16 @@ export function RulesPage() {
     rank: (x) => rows.length - rows.indexOf(x),
   }, "rules");
   const m = data.model;
+  const createRule = () => {
+    const next = Math.max(...rows.map((x) => Number(x.id.split("-").at(-1)) || 0)) + 1;
+    const id = `TM-${String(next).padStart(3, "0")}`;
+    setRows([...rows, { id, name: "New rule", logic: "Not configured", logicSub: "Define a condition before testing", status: "Testing",
+      alerts: 0, alertsNote: "No alerts yet", fpr: 0, fprDelta: "n/a", owner: "You", ownerTeam: "Transaction monitoring",
+      updated: "Just now", updatedNote: "Created in shadow mode" }]);
+    tbl.setTab("rules");
+    tbl.select(id);
+    notify(`Rule ${id} created in shadow testing for this session; it raises no alerts until configured`);
+  };
   const f = tbl.focus;
   const detail = f && data.detail[f.id];
 
@@ -48,7 +62,7 @@ export function RulesPage() {
             <h2>{L} <span className="pill teal">42 active rules</span></h2>
             <p className="card-sub">Production configuration and monitored outcomes · Alert mix as of Sep 28, 2026</p>
           </div>
-          <div className="table-actions"><button className="btn"><Download size={13} />Export</button><button className="btn primary"><Plus size={13} />Create rule</button></div>
+          <div className="table-actions"><button className="btn" onClick={() => exportCsv("rules", tbl.visible)}><Download size={13} />Export</button><button className="btn primary" onClick={createRule}><Plus size={13} />Create rule</button></div>
         </div>
         <Tabs active={tbl.tab} onChange={tbl.setTab} tabs={[
           { id: "rules", label: "Detection rules", count: data.tabCounts.rules },

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useExport } from "./Notice";
 import {
   AlertTriangle, ArrowDownUp, ArrowUpRight, Briefcase, CheckCircle2, Clock, Download, Inbox, ListChecks,
   Search, SlidersHorizontal, UserMinus, UserPlus,
@@ -106,6 +107,7 @@ function AlertQueue({ data, alerts, currentUser, cases, demo, edits }: {
     alertRank, dir,
   );
   const p = paginate(visible, page, QUEUE_PAGE_SIZE);
+  const exportCsv = useExport();
   const pageIds = p.items.map((a) => a.id);
   const allOnPage = pageIds.length > 0 && pageIds.every((id) => selected.has(id));
   const selectedIds = tabAlerts.filter((a) => selected.has(a.id)).map((a) => a.id);
@@ -132,7 +134,7 @@ function AlertQueue({ data, alerts, currentUser, cases, demo, edits }: {
             <p className="card-sub">Prioritized by severity, SLA urgency and model risk score · All times UTC</p>
           </div>
           <div className="table-actions">
-            <button className="btn"><Download size={13} />Export</button>
+            <button className="btn" onClick={() => exportCsv("alert-queue", visible)}><Download size={13} />Export</button>
             {visible[0]
               ? <Link className="btn primary" to={alertPath(visible[0].id)}><ListChecks size={13} />Review next alert</Link>
               : <button className="btn primary" disabled><ListChecks size={13} />Review next alert</button>}

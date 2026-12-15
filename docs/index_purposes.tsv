@@ -77,3 +77,5 @@ frontend/src/components/LedgerMeta.tsx	Shows ledger metadata such as data range 
 frontend/src/components/LedgerPanels.tsx	Overview and insight panels and hooks that load dashboard and risk-trend data from the analytics API.
 frontend/src/lib/analyticsApi.ts	Typed client for the /v1/analytics dashboard, risk trend, jurisdiction and search endpoints.
 frontend/src/routes.ts	Route paths and link builders shared by every page.
+frontend/src/lib/csv.ts	Turns table rows into CSV text and downloads it as a dated vigilia-<name>.csv file.
+frontend/src/components/Notice.tsx	App-wide toast: NoticeProvider, useNotice to show a short message after a button click, useExport to download rows as CSV and confirm it.

@@ -20,7 +20,7 @@ scripts -> ml  (3)
 ### frontend/src
 
 - `frontend/src/App.tsx`: Configures the main React application routes, layout shell, and page composition.
-  - uses: `frontend/src/components/AlertQueuePage.tsx`, `frontend/src/components/AuditPage.tsx`, `frontend/src/components/CasesPage.tsx`, `frontend/src/components/CustomersPage.tsx`, `frontend/src/components/DetailPages.tsx`, `frontend/src/components/GraphExplorerPage.tsx`, `frontend/src/components/Header.tsx`, `frontend/src/components/InfoPages.tsx`, `frontend/src/components/InsightPages.tsx`, `frontend/src/components/InvestigatorsPage.tsx`, `frontend/src/components/Kpis.tsx`, `frontend/src/components/LandingPage.tsx`, `frontend/src/components/LedgerMeta.tsx`, `frontend/src/components/LedgerPanels.tsx`, `frontend/src/components/ProfilePage.tsx`, `frontend/src/components/ReportsPage.tsx`, `frontend/src/components/RulesPage.tsx`, `frontend/src/components/ScopeContext.tsx`, `frontend/src/components/SettingsPage.tsx`, `frontend/src/components/Sidebar.tsx`, `frontend/src/components/SignInPage.tsx`, `frontend/src/components/TransactionsPage.tsx`, `frontend/src/components/WorkspaceLoadingPage.tsx`, `frontend/src/data/mock.ts`, `frontend/src/data/queue.ts`, `frontend/src/lib/analyticsApi.ts`, `frontend/src/lib/authApi.ts`, `frontend/src/lib/records.ts`, `frontend/src/lib/scope.ts`, `frontend/src/lib/session.ts`, `frontend/src/routes.ts`
+  - uses: `frontend/src/components/AlertQueuePage.tsx`, `frontend/src/components/AuditPage.tsx`, `frontend/src/components/CasesPage.tsx`, `frontend/src/components/Charts.tsx`, `frontend/src/components/CustomersPage.tsx`, `frontend/src/components/DetailPages.tsx`, `frontend/src/components/GraphExplorerPage.tsx`, `frontend/src/components/Header.tsx`, `frontend/src/components/InfoPages.tsx`, `frontend/src/components/InsightPages.tsx`, `frontend/src/components/InvestigatorsPage.tsx`, `frontend/src/components/Kpis.tsx`, `frontend/src/components/LandingPage.tsx`, `frontend/src/components/LedgerMeta.tsx`, `frontend/src/components/LedgerPanels.tsx`, `frontend/src/components/Notice.tsx`, `frontend/src/components/ProfilePage.tsx`, `frontend/src/components/ReportsPage.tsx`, `frontend/src/components/RulesPage.tsx`, `frontend/src/components/ScopeContext.tsx`, `frontend/src/components/SettingsPage.tsx`, `frontend/src/components/Sidebar.tsx`, `frontend/src/components/SignInPage.tsx`, `frontend/src/components/TransactionsPage.tsx`, `frontend/src/components/WorkspaceLoadingPage.tsx`, `frontend/src/data/mock.ts`, `frontend/src/data/queue.ts`, `frontend/src/lib/analyticsApi.ts`, `frontend/src/lib/authApi.ts`, `frontend/src/lib/records.ts`, `frontend/src/lib/scope.ts`, `frontend/src/lib/session.ts`, `frontend/src/routes.ts`
   - used by: `frontend/src/main.tsx`
 - `frontend/src/main.tsx`: Initializes the theme and mounts the React application into the DOM.
   - uses: `frontend/src/App.tsx`, `frontend/src/lib/theme.ts`
@@ -30,18 +30,19 @@ scripts -> ml  (3)
 ### frontend/src/components
 
 - `frontend/src/components/AlertQueuePage.tsx`: Renders the alert queue page with filtering, tabs, and bulk actions.
-  - uses: `frontend/src/components/Header.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/components/ScopeContext.tsx`, `frontend/src/components/useLedger.ts`, `frontend/src/data/types.ts`, `frontend/src/lib/alerts.ts`, `frontend/src/lib/alertsApi.ts`, `frontend/src/lib/format.ts`, `frontend/src/lib/queue.ts`, `frontend/src/lib/scope.ts`, `frontend/src/lib/session.ts`, `frontend/src/routes.ts`
+  - uses: `frontend/src/components/Header.tsx`, `frontend/src/components/Notice.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/components/ScopeContext.tsx`, `frontend/src/components/useLedger.ts`, `frontend/src/data/types.ts`, `frontend/src/lib/alerts.ts`, `frontend/src/lib/alertsApi.ts`, `frontend/src/lib/format.ts`, `frontend/src/lib/queue.ts`, `frontend/src/lib/scope.ts`, `frontend/src/lib/session.ts`, `frontend/src/routes.ts`
   - used by: `frontend/src/App.tsx`
 - `frontend/src/components/AlertsTable.tsx`: Renders a paginated table of recent alerts filtered by workspace scope.
-  - uses: `frontend/src/components/ScopeContext.tsx`, `frontend/src/data/types.ts`, `frontend/src/lib/alerts.ts`, `frontend/src/lib/format.ts`, `frontend/src/lib/scope.ts`, `frontend/src/routes.ts`
+  - uses: `frontend/src/components/Notice.tsx`, `frontend/src/components/ScopeContext.tsx`, `frontend/src/data/types.ts`, `frontend/src/lib/alerts.ts`, `frontend/src/lib/format.ts`, `frontend/src/lib/scope.ts`, `frontend/src/routes.ts`
 - `frontend/src/components/AuditPage.tsx`: Displays the searchable, filterable audit log with hash-chain verification.
   - uses: `frontend/src/components/LedgerParts.tsx`, `frontend/src/components/OpsParts.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/components/useLedger.ts`, `frontend/src/lib/auditApi.ts`, `frontend/src/lib/ledgerApi.ts`, `frontend/src/routes.ts`
   - used by: `frontend/src/App.tsx`
 - `frontend/src/components/CasesPage.tsx`: Renders the escalated cases queue with filtering, tabs, and workload stats.
-  - uses: `frontend/src/components/Header.tsx`, `frontend/src/components/OpsParts.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/components/ScopeContext.tsx`, `frontend/src/components/useLedger.ts`, `frontend/src/data/types.ts`, `frontend/src/lib/alerts.ts`, `frontend/src/lib/alertsApi.ts`, `frontend/src/lib/queue.ts`, `frontend/src/lib/scope.ts`, `frontend/src/lib/session.ts`, `frontend/src/routes.ts`
+  - uses: `frontend/src/components/Header.tsx`, `frontend/src/components/Notice.tsx`, `frontend/src/components/OpsParts.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/components/ScopeContext.tsx`, `frontend/src/components/useLedger.ts`, `frontend/src/data/types.ts`, `frontend/src/lib/alerts.ts`, `frontend/src/lib/alertsApi.ts`, `frontend/src/lib/queue.ts`, `frontend/src/lib/scope.ts`, `frontend/src/lib/session.ts`, `frontend/src/routes.ts`
   - used by: `frontend/src/App.tsx`
 - `frontend/src/components/Charts.tsx`: Renders dashboard risk trend and monitoring charts using Recharts.
-  - uses: `frontend/src/data/types.ts`, `frontend/src/lib/format.ts`, `frontend/src/routes.ts`
+  - uses: `frontend/src/data/types.ts`, `frontend/src/lib/analyticsApi.ts`, `frontend/src/lib/format.ts`, `frontend/src/routes.ts`
+  - used by: `frontend/src/App.tsx`
 - `frontend/src/components/CustomersPage.tsx`: Displays the customer risk directory backed by the ledger API.
   - uses: `frontend/src/components/LedgerParts.tsx`, `frontend/src/components/OpsParts.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/components/useLedger.ts`, `frontend/src/lib/ledgerApi.ts`, `frontend/src/routes.ts`
   - used by: `frontend/src/App.tsx`
@@ -61,10 +62,10 @@ scripts -> ml  (3)
   - uses: `frontend/src/components/Header.tsx`, `frontend/src/components/LedgerPanels.tsx`, `frontend/src/components/OpsParts.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/components/useLedger.ts`, `frontend/src/data/ops.ts`, `frontend/src/data/queue.ts`, `frontend/src/lib/analyticsApi.ts`, `frontend/src/lib/ledgerApi.ts`, `frontend/src/lib/records.ts`, `frontend/src/routes.ts`
   - used by: `frontend/src/App.tsx`
 - `frontend/src/components/InvestigatorsPage.tsx`: Displays investigator team workload, metrics, and case assignment queues.
-  - uses: `frontend/src/components/OpsParts.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/components/useTable.ts`, `frontend/src/data/ops.ts`, `frontend/src/lib/format.ts`, `frontend/src/lib/ops.ts`, `frontend/src/lib/queue.ts`, `frontend/src/routes.ts`
+  - uses: `frontend/src/components/Notice.tsx`, `frontend/src/components/OpsParts.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/components/useTable.ts`, `frontend/src/data/ops.ts`, `frontend/src/lib/format.ts`, `frontend/src/lib/ops.ts`, `frontend/src/lib/queue.ts`, `frontend/src/routes.ts`
   - used by: `frontend/src/App.tsx`
 - `frontend/src/components/Kpis.tsx`: Renders key performance indicator cards with delta indicators.
-  - uses: `frontend/src/data/types.ts`, `frontend/src/lib/format.ts`
+  - uses: `frontend/src/components/LedgerPanels.tsx`, `frontend/src/data/types.ts`, `frontend/src/lib/format.ts`
   - used by: `frontend/src/App.tsx`
 - `frontend/src/components/LandingPage.tsx`: Renders the public marketing landing page for Vigilia AML.
   - uses: `frontend/src/components/Logo.tsx`, `frontend/src/components/TransactionGraph.tsx`, `frontend/src/routes.ts`
@@ -74,34 +75,37 @@ scripts -> ml  (3)
   - used by: `frontend/src/App.tsx`, `frontend/src/components/Header.tsx`, `frontend/src/components/LedgerPanels.tsx`
 - `frontend/src/components/LedgerPanels.tsx`: Overview and insight panels and hooks that load dashboard and risk-trend data from the analytics API.
   - uses: `frontend/src/components/Header.tsx`, `frontend/src/components/LedgerMeta.tsx`, `frontend/src/components/LedgerParts.tsx`, `frontend/src/components/OpsParts.tsx`, `frontend/src/components/ScopeContext.tsx`, `frontend/src/components/useLedger.ts`, `frontend/src/lib/analyticsApi.ts`, `frontend/src/lib/auditApi.ts`, `frontend/src/lib/format.ts`, `frontend/src/lib/ledgerApi.ts`, `frontend/src/routes.ts`
-  - used by: `frontend/src/App.tsx`, `frontend/src/components/InsightPages.tsx`
+  - used by: `frontend/src/App.tsx`, `frontend/src/components/InsightPages.tsx`, `frontend/src/components/Kpis.tsx`
 - `frontend/src/components/LedgerParts.tsx`: Provides shared cursor pagination, error notices, and placeholder UI components.
   - uses: `frontend/src/components/OpsParts.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/lib/ledgerApi.ts`
   - used by: `frontend/src/components/AuditPage.tsx`, `frontend/src/components/CustomersPage.tsx`, `frontend/src/components/DetailPages.tsx`, `frontend/src/components/LedgerPanels.tsx`, `frontend/src/components/ProfilePage.tsx`, `frontend/src/components/TransactionsPage.tsx`
 - `frontend/src/components/Logo.tsx`: Renders the Vigilia AML SVG logo mark and wordmark.
   - used by: `frontend/src/components/LandingPage.tsx`, `frontend/src/components/Sidebar.tsx`, `frontend/src/components/SignInPage.tsx`
+- `frontend/src/components/Notice.tsx`: App-wide toast: NoticeProvider, useNotice to show a short message after a button click, useExport to download rows as CSV and confirm it.
+  - uses: `frontend/src/lib/csv.ts`
+  - used by: `frontend/src/App.tsx`, `frontend/src/components/AlertQueuePage.tsx`, `frontend/src/components/AlertsTable.tsx`, `frontend/src/components/CasesPage.tsx`, `frontend/src/components/InvestigatorsPage.tsx`, `frontend/src/components/ProfilePage.tsx`, `frontend/src/components/ReportsPage.tsx`, `frontend/src/components/RulesPage.tsx`, `frontend/src/components/SettingsPage.tsx`
 - `frontend/src/components/OpsParts.tsx`: Provides shared UI building blocks for operations, governance, and account pages.
   - uses: `frontend/src/components/QueueParts.tsx`, `frontend/src/data/ops.ts`
   - used by: `frontend/src/components/AuditPage.tsx`, `frontend/src/components/CasesPage.tsx`, `frontend/src/components/CustomersPage.tsx`, `frontend/src/components/DetailPages.tsx`, `frontend/src/components/InfoPages.tsx`, `frontend/src/components/InsightPages.tsx`, `frontend/src/components/InvestigatorsPage.tsx`, `frontend/src/components/LedgerPanels.tsx`, `frontend/src/components/LedgerParts.tsx`, `frontend/src/components/ProfilePage.tsx`, `frontend/src/components/ReportsPage.tsx`, `frontend/src/components/RulesPage.tsx`, `frontend/src/components/SettingsPage.tsx`, `frontend/src/components/SignInPage.tsx`, `frontend/src/components/TransactionsPage.tsx`
 - `frontend/src/components/Panels.tsx`: Renders typology breakdown and geographic risk dashboard panels.
   - uses: `frontend/src/data/types.ts`, `frontend/src/lib/format.ts`, `frontend/src/routes.ts`
 - `frontend/src/components/ProfilePage.tsx`: Displays the signed-in user profile, permissions, active sessions, and preferences.
-  - uses: `frontend/src/components/LedgerParts.tsx`, `frontend/src/components/OpsParts.tsx`, `frontend/src/components/useLedger.ts`, `frontend/src/components/useTheme.ts`, `frontend/src/data/ops.ts`, `frontend/src/lib/authApi.ts`, `frontend/src/lib/format.ts`, `frontend/src/lib/ledgerApi.ts`, `frontend/src/lib/ops.ts`, `frontend/src/lib/session.ts`, `frontend/src/lib/theme.ts`, `frontend/src/routes.ts`
+  - uses: `frontend/src/components/LedgerParts.tsx`, `frontend/src/components/Notice.tsx`, `frontend/src/components/OpsParts.tsx`, `frontend/src/components/useLedger.ts`, `frontend/src/components/useTheme.ts`, `frontend/src/data/ops.ts`, `frontend/src/lib/authApi.ts`, `frontend/src/lib/format.ts`, `frontend/src/lib/ledgerApi.ts`, `frontend/src/lib/ops.ts`, `frontend/src/lib/session.ts`, `frontend/src/lib/theme.ts`, `frontend/src/routes.ts`
   - used by: `frontend/src/App.tsx`
 - `frontend/src/components/QueueParts.tsx`: Provides shared stat cards, tabs, pills, and bulk action controls for queues.
   - uses: `frontend/src/components/useLedger.ts`, `frontend/src/lib/alerts.ts`, `frontend/src/lib/alertsApi.ts`
   - used by: `frontend/src/components/AlertQueuePage.tsx`, `frontend/src/components/AuditPage.tsx`, `frontend/src/components/CasesPage.tsx`, `frontend/src/components/CustomersPage.tsx`, `frontend/src/components/DetailPages.tsx`, `frontend/src/components/InfoPages.tsx`, `frontend/src/components/InsightPages.tsx`, `frontend/src/components/InvestigatorsPage.tsx`, `frontend/src/components/LedgerParts.tsx`, `frontend/src/components/OpsParts.tsx`, `frontend/src/components/ReportsPage.tsx`, `frontend/src/components/RulesPage.tsx`, `frontend/src/components/TransactionsPage.tsx`
 - `frontend/src/components/ReportsPage.tsx`: Renders the regulatory report register and filing workflow status.
-  - uses: `frontend/src/components/OpsParts.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/components/useTable.ts`, `frontend/src/data/ops.ts`, `frontend/src/lib/ops.ts`, `frontend/src/lib/queue.ts`, `frontend/src/routes.ts`
+  - uses: `frontend/src/components/Notice.tsx`, `frontend/src/components/OpsParts.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/components/useTable.ts`, `frontend/src/data/ops.ts`, `frontend/src/lib/ops.ts`, `frontend/src/lib/queue.ts`, `frontend/src/routes.ts`
   - used by: `frontend/src/App.tsx`
 - `frontend/src/components/RulesPage.tsx`: Displays the detection rule library, model health metrics, and rule details.
-  - uses: `frontend/src/components/OpsParts.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/components/useTable.ts`, `frontend/src/data/ops.ts`, `frontend/src/lib/ops.ts`, `frontend/src/lib/queue.ts`, `frontend/src/routes.ts`
+  - uses: `frontend/src/components/Notice.tsx`, `frontend/src/components/OpsParts.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/components/useTable.ts`, `frontend/src/data/ops.ts`, `frontend/src/lib/ops.ts`, `frontend/src/lib/queue.ts`, `frontend/src/routes.ts`
   - used by: `frontend/src/App.tsx`
 - `frontend/src/components/ScopeContext.tsx`: Provides React context for persisting workspace filter scope across pages.
   - uses: `frontend/src/lib/scope.ts`
   - used by: `frontend/src/App.tsx`, `frontend/src/components/AlertQueuePage.tsx`, `frontend/src/components/AlertsTable.tsx`, `frontend/src/components/CasesPage.tsx`, `frontend/src/components/Header.tsx`, `frontend/src/components/LedgerPanels.tsx`
 - `frontend/src/components/SettingsPage.tsx`: Renders workspace administration settings for general, security, notifications, and audit.
-  - uses: `frontend/src/components/OpsParts.tsx`, `frontend/src/data/ops.ts`, `frontend/src/lib/ops.ts`, `frontend/src/routes.ts`
+  - uses: `frontend/src/components/Notice.tsx`, `frontend/src/components/OpsParts.tsx`, `frontend/src/data/ops.ts`, `frontend/src/lib/ops.ts`, `frontend/src/routes.ts`
   - used by: `frontend/src/App.tsx`
 - `frontend/src/components/Sidebar.tsx`: Renders the main navigation sidebar with workspace, management, and admin links.
   - uses: `frontend/src/components/Logo.tsx`, `frontend/src/lib/format.ts`, `frontend/src/routes.ts`
@@ -151,16 +155,18 @@ scripts -> ml  (3)
   - used by: `frontend/src/components/AlertQueuePage.tsx`, `frontend/src/components/AlertsTable.tsx`, `frontend/src/components/CasesPage.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/components/useTable.ts`
 - `frontend/src/lib/alertsApi.ts`: Defines TypeScript types and API helpers for alert endpoints.
   - uses: `frontend/src/data/types.ts`, `frontend/src/lib/ledgerApi.ts`
-  - used by: `frontend/src/components/AlertQueuePage.tsx`, `frontend/src/components/CasesPage.tsx`, `frontend/src/components/DetailPages.tsx`, `frontend/src/components/QueueParts.tsx`
+  - used by: `frontend/src/components/AlertQueuePage.tsx`, `frontend/src/components/CasesPage.tsx`, `frontend/src/components/DetailPages.tsx`, `frontend/src/components/QueueParts.tsx`, `frontend/src/lib/analyticsApi.ts`
 - `frontend/src/lib/analyticsApi.ts`: Typed client for the /v1/analytics dashboard, risk trend, jurisdiction and search endpoints.
-  - uses: `frontend/src/data/types.ts`, `frontend/src/lib/ledgerApi.ts`, `frontend/src/lib/scope.ts`
-  - used by: `frontend/src/App.tsx`, `frontend/src/components/Header.tsx`, `frontend/src/components/InsightPages.tsx`, `frontend/src/components/LedgerMeta.tsx`, `frontend/src/components/LedgerPanels.tsx`
+  - uses: `frontend/src/data/types.ts`, `frontend/src/lib/alertsApi.ts`, `frontend/src/lib/ledgerApi.ts`, `frontend/src/lib/scope.ts`
+  - used by: `frontend/src/App.tsx`, `frontend/src/components/Charts.tsx`, `frontend/src/components/Header.tsx`, `frontend/src/components/InsightPages.tsx`, `frontend/src/components/LedgerMeta.tsx`, `frontend/src/components/LedgerPanels.tsx`
 - `frontend/src/lib/auditApi.ts`: Provides read-only API types and client functions for audit log endpoints.
   - uses: `frontend/src/lib/ledgerApi.ts`
   - used by: `frontend/src/components/AuditPage.tsx`, `frontend/src/components/DetailPages.tsx`, `frontend/src/components/LedgerPanels.tsx`
 - `frontend/src/lib/authApi.ts`: Provides API client functions for login, logout, profile, permissions, and sessions.
   - uses: `frontend/src/lib/ledgerApi.ts`
   - used by: `frontend/src/App.tsx`, `frontend/src/components/ProfilePage.tsx`, `frontend/src/lib/session.ts`
+- `frontend/src/lib/csv.ts`: Turns table rows into CSV text and downloads it as a dated vigilia-<name>.csv file.
+  - used by: `frontend/src/components/Notice.tsx`
 - `frontend/src/lib/forceLayout.ts`: Computes deterministic force-directed graph node coordinates using Fruchterman-Reingold layout.
   - used by: `frontend/src/components/GraphExplorerPage.tsx`
 - `frontend/src/lib/format.ts`: Provides pure formatting helpers for currency, deltas, percentages, risk bands, and initials.

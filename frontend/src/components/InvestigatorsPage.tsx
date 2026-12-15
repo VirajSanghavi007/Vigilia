@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { AlarmClock, ArrowRight, Briefcase, Download, Gauge, Inbox, Users } from "lucide-react";
 import { Link } from "react-router-dom";
 import { investigators as data, type Assignment } from "../data/ops";
@@ -8,6 +9,7 @@ import { SEVERITY_RANK, uniqueValues } from "../lib/queue";
 import { ActivityCard, More, Note } from "./OpsParts";
 import { Assignee, FilterSelect, SeverityPill, StatCards, Tabs } from "./QueueParts";
 import { PAGE_SIZE, useTable } from "./useTable";
+import { useExport, useNotice } from "./Notice";
 
 const D = "Assignment & escalation desk";
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -19,7 +21,9 @@ export function teamOf(name: string | null): string {
 }
 
 export function InvestigatorsPage() {
-  const rows = data.rows;
+  const [rows, setRows] = useState<Assignment[]>(data.rows);
+  const notify = useNotice();
+  const exportCsv = useExport();
   // Only attention items are mocked; the 11 completed today are archived.
   const tbl = useTable<Assignment>(rows, {
     tabs: { attention: () => true, all: () => true, completed: () => false },
@@ -28,6 +32,18 @@ export function InvestigatorsPage() {
     rank: (x) => SEVERITY_RANK[x.priority] * 10 + (x.late ? 5 : 0) + (x.owner ? 0 : 1),
   }, "attention");
   const stageTotal = data.stages.reduce((s, x) => s + x.count, 0);
+  const assign = (ids: string[]) => {
+    const targets = rows.filter((x) => ids.includes(x.id) && !x.owner);
+    if (targets.length === 0) {
+      notify("Nothing to assign: every item in view already has an owner");
+      return;
+    }
+    const picked = new Set(targets.map((x) => x.id));
+    setRows(rows.map((x) => picked.has(x.id) ? { ...x, owner: x.suggested, ownerNote: "Assigned just now", action: "Review" } : x));
+    notify(targets.length === 1
+      ? `${targets[0].id} assigned to ${targets[0].suggested}`
+      : `Assigned ${targets.length} items to their suggested owners`);
+  };
 
   return (
     <>
@@ -64,7 +80,7 @@ export function InvestigatorsPage() {
             <h2>{D} <span className="pill teal">2 cases · 12 alerts unassigned</span></h2>
             <p className="card-sub">Suggested owners reflect skill coverage and current capacity · All times UTC</p>
           </div>
-          <div className="table-actions"><button className="btn"><Download size={13} />Export</button><button className="btn primary">Auto-assign work</button></div>
+          <div className="table-actions"><button className="btn" onClick={() => exportCsv("assignments", tbl.visible)}><Download size={13} />Export</button><button className="btn primary" onClick={() => assign(tbl.visible.map((x) => x.id))}>Auto-assign work</button></div>
         </div>
         <Tabs active={tbl.tab} onChange={tbl.setTab} tabs={[
           { id: "attention", label: "Needs attention", count: data.tabCounts.attention },
@@ -90,7 +106,7 @@ export function InvestigatorsPage() {
                   <td className="right">{x.action === "Review"
                     // Review opens the record; Assign is an in-place action with no destination.
                     ? <Link className="btn small" to={x.id.startsWith("ALT-") ? alertPath(x.id) : casePath(x.id)} aria-label={`Review ${x.id}`}>Review <ArrowRight size={12} /></Link>
-                    : <button className="btn small primary">{x.action} <ArrowRight size={12} /></button>}</td>
+                    : <button className="btn small primary" onClick={() => assign([x.id])}>{x.action} <ArrowRight size={12} /></button>}</td>
                 </tr>
               ))}
               {tbl.p.items.length === 0 && (
@@ -118,7 +134,7 @@ export function InvestigatorsPage() {
             <li><span><strong>Retail / KYC</strong><span className="card-sub">N. Karim · A. Patel</span></span></li>
           </ul>
           <Note>Nadia Karim has the most available capacity. Route critical cases through an L2 reviewer before final disposition.</Note>
-          <div className="table-actions spaced"><button className="btn">Manage availability</button><Link className="btn" to={paths.assignmentPolicy}>Assignment policy</Link></div>
+          <div className="table-actions spaced"><button className="btn" onClick={() => notify("Availability editing is not part of this demo: the team on this page is sample data")}>Manage availability</button><Link className="btn" to={paths.assignmentPolicy}>Assignment policy</Link></div>
         </div>
         <ActivityCard title="Recent team activity" sub="Today · All times UTC" link="View audit log" to={paths.audit} items={data.activity} />
       </section>

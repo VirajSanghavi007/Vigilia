@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ShieldCheck } from "lucide-react";
+import { useNotice } from "./Notice";
 import { workspaceRecord, workspaceSettings, type WorkspaceSettings } from "../data/ops";
 import { isDirty } from "../lib/ops";
 import { paths } from "../routes";
@@ -12,6 +13,7 @@ const sections = [["general", "General"], ["security", "Security & access"], ["n
 export function SettingsPage() {
   const [saved, setSaved] = useState<WorkspaceSettings>(workspaceSettings);
   const [form, setForm] = useState<WorkspaceSettings>(workspaceSettings);
+  const notify = useNotice();
   const set = <K extends keyof WorkspaceSettings>(k: K, v: WorkspaceSettings[K]) => setForm((f) => ({ ...f, [k]: v }));
   const dirty = isDirty(form, saved);
 
@@ -107,7 +109,7 @@ export function SettingsPage() {
         </aside>
       </div>
       <SaveBar dirty={dirty} title="Changes apply across this workspace" sub="Every saved change is attributed and recorded in the audit log." saveLabel="Save changes"
-        onSave={() => setSaved(form)} onCancel={() => setForm(saved)} />
+        onSave={() => { setSaved(form); notify("Workspace settings saved for this session"); }} onCancel={() => { setForm(saved); notify("Changes discarded"); }} />
     </>
   );
 }

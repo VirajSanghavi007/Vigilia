@@ -7,6 +7,7 @@ import { formatCompactCurrency, initials, riskBand } from "../lib/format";
 import { inScope, scopeOfAlert } from "../lib/scope";
 import { alertPath, paths } from "../routes";
 import { useScope } from "./ScopeContext";
+import { useExport } from "./Notice";
 
 const statusClass: Record<AlertStatus, string> = {
   Escalated: "escalated",
@@ -26,6 +27,7 @@ export function AlertsTable({ alerts, highRisk, query }: Props) {
 
   const filtered = filterAlerts(alerts.filter((a) => inScope(scopeOfAlert(a), scope)), query);
   const p = paginate(filtered, page, PAGE_SIZE);
+  const exportCsv = useExport();
 
   return (
     <section className="card table-card" aria-label="Recent alerts">
@@ -35,7 +37,7 @@ export function AlertsTable({ alerts, highRisk, query }: Props) {
           <p className="card-sub">Prioritised by model risk score, recency and customer exposure</p>
         </div>
         <div className="table-actions">
-          <button className="btn"><Download size={13} />Export</button>
+          <button className="btn" onClick={() => exportCsv("recent-alerts", filtered)}><Download size={13} />Export</button>
           <Link className="btn primary" to={paths.alerts}><ListChecks size={13} />Review alert queue</Link>
         </div>
       </div>

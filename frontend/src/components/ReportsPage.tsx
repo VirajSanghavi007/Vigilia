@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { CalendarClock, CheckCircle2, ClipboardCheck, Download, FileText, Plus, Search, Timer } from "lucide-react";
 import { reports as data, type Report } from "../data/ops";
 import { filingStep, pagerTotal, stepState } from "../lib/ops";
@@ -6,6 +7,7 @@ import { paths, reportPath } from "../routes";
 import { ActivityCard, Facts, More, MoreFilters, Note } from "./OpsParts";
 import { Assignee, FilterSelect, QueuePager, StatCards, StatusPill, Tabs } from "./QueueParts";
 import { PAGE_SIZE, useTable } from "./useTable";
+import { useExport, useNotice } from "./Notice";
 
 const R = "Regulatory report register";
 const STATUSES = ["Draft", "In review", "Approved", "Submitted", "Accepted"] as const;
@@ -14,7 +16,9 @@ const WORKFLOW = ["Evidence", "Narrative", "Approval", "Submit"] as const;
 const stage = (x: Report) => STATUSES.length - STATUSES.indexOf(x.status);
 
 export function ReportsPage() {
-  const rows = data.rows;
+  const [rows, setRows] = useState<Report[]>(data.rows);
+  const notify = useNotice();
+  const exportCsv = useExport();
   const tbl = useTable<Report>(rows, {
     tabs: {
       all: () => true, draft: (x) => x.status === "Draft", review: (x) => x.status === "In review",
@@ -24,6 +28,15 @@ export function ReportsPage() {
     search: (x) => [x.id, x.subject, x.ref],
     rank: stage,
   }, "all");
+  const createDraft = () => {
+    const next = Math.max(...rows.map((x) => Number(x.id.split("-").at(-1)) || 0)) + 1;
+    const id = `SAR-2026-${String(next).padStart(4, "0")}`;
+    setRows([{ id, subject: "New subject", type: "SAR", ref: "Not linked", status: "Draft", preparer: "You", reviewer: null,
+      deadline: "Not set", deadlineNote: "Set once a case is linked", updated: "Just now", note: "Draft created" }, ...rows]);
+    tbl.setTab("all");
+    tbl.select(id);
+    notify(`Draft ${id} created for this session; link a case to start the narrative`);
+  };
   const f = tbl.focus;
   const current = f ? filingStep(f.status) : 0;
   const detail = f && data.detail[f.id];
@@ -50,7 +63,7 @@ export function ReportsPage() {
             <h2>{R} <span className="pill teal">{data.population} reports</span></h2>
             <p className="card-sub">SAR / CTR lifecycle and regulatory deadlines · All times UTC</p>
           </div>
-          <div className="table-actions"><button className="btn"><Download size={13} />Export</button><button className="btn primary"><Plus size={13} />Create report</button></div>
+          <div className="table-actions"><button className="btn" onClick={() => exportCsv("reports", tbl.visible)}><Download size={13} />Export</button><button className="btn primary" onClick={createDraft}><Plus size={13} />Create report</button></div>
         </div>
         <Tabs active={tbl.tab} onChange={tbl.setTab} tabs={[
           { id: "all", label: "All reports", count: data.tabCounts.all },
@@ -119,7 +132,7 @@ export function ReportsPage() {
             ))}
           </ul>
           <Note tone="good">Last scheduled delivery completed today at 08:00. All recipients received the report.</Note>
-          <div className="table-actions spaced"><button className="btn"><CalendarClock size={13} />Schedule report</button></div>
+          <div className="table-actions spaced"><button className="btn" onClick={() => notify("Scheduled exports are not part of this demo: reports on this page are sample data")}><CalendarClock size={13} />Schedule report</button></div>
         </div>
       </section>
 

@@ -26,6 +26,7 @@ import {
   DashboardAlertPanel, HourlyVolume, Hotspots, LedgerRiskTrend, LoadGate, NotAvailableCard, PendingCard, RecentActivity, TopAlerts, useDashboard, useLedgerScopeOptions, useRiskTrend,
 } from "./components/LedgerPanels";
 import { ScopeProvider } from "./components/ScopeContext";
+import { NoticeProvider } from "./components/Notice";
 import { SessionGate } from "./components/SignInPage";
 import { Sidebar } from "./components/Sidebar";
 import { getDashboard } from "./data/mock";
@@ -135,6 +136,7 @@ export default function App() {
   );
 
   return (
+    <NoticeProvider>
     <Routes>
       <Route path={paths.landing} element={<LandingPage />} />
       <Route element={shell}>
@@ -172,5 +174,6 @@ export default function App() {
         <Route path="*" element={<Navigate to={paths.overview} replace />} />
       </Route>
     </Routes>
+    </NoticeProvider>
   );
 }

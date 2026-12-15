@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useExport } from "./Notice";
 import {
   AlarmClock, AlertTriangle, ArrowDownUp, ArrowRight, ArrowUpRight, Briefcase, CalendarClock, Download, FileCheck2,
   Link2, NotebookPen, Plus, Search, SlidersHorizontal, UserMinus, UserPlus,
@@ -101,6 +102,7 @@ function CaseRegister({ data, demo, edits }: { data: Cases; demo: boolean; edits
     caseRank, dir,
   );
   const p = paginate(visible, page, CASE_PAGE_SIZE);
+  const exportCsv = useExport();
   const pageIds = p.items.map((c) => c.id);
   const allOnPage = pageIds.length > 0 && pageIds.every((id) => selected.has(id));
   const selectedIds = cases.filter((c) => selected.has(c.id)).map((c) => c.id);
@@ -122,7 +124,7 @@ function CaseRegister({ data, demo, edits }: { data: Cases; demo: boolean; edits
             <p className="card-sub">Prioritized by investigation urgency and review deadline · All times UTC</p>
           </div>
           <div className="table-actions">
-            <button className="btn"><Download size={13} />Export</button>
+            <button className="btn" onClick={() => exportCsv("cases", visible)}><Download size={13} />Export</button>
             {demo ? <button className="btn primary" disabled><Plus size={13} />Create case</button>
               : <Link className="btn primary" to={paths.alerts}>Open alert queue</Link>}
           </div>
