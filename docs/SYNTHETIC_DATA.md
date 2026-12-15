@@ -1,6 +1,6 @@
 # Synthetic bank-transaction data: design (draft for review)
 
-Status: **design agreed (section 8), not implemented.** Decided 2026-11-03 (ROADMAP step 14.0.1): Vigilia generates its own realistic synthetic bank data instead of using AMLworld or building the product on Elliptic. Elliptic stays the research benchmark for the GNN.
+Status: **implemented, milestone 1 (generator 1.1.0).** The fidelity gate passes; the leakage gate does not pass yet (a tabular model without graph features reaches AUC 0.920 against the 0.85 limit). Decided 2026-11-03 (ROADMAP step 14.0.1): Vigilia generates its own realistic synthetic bank data instead of using AMLworld or building the product on Elliptic. Elliptic stays the research benchmark for the GNN.
 
 Not to be confused with `scripts/generate_synthetic_stream.py`, which samples Elliptic's anonymous 165-feature space to load-test ingestion. That stays as is; it has no customers, amounts or typologies.
 
